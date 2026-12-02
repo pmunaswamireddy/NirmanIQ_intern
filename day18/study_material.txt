@@ -1,0 +1,37 @@
+================================================================================
+BUILDTRACK INTERNSHIP — DAY 18: STUDY MATERIAL & DEEP DIVE
+TOPIC: CHARTS, DASHBOARDS & DATA VISUALIZATION (RECHARTS)
+================================================================================
+
+1. RECHARTS ARCHITECTURE (COMPOSABLE SVG CHARTS)
+--------------------------------------------------------------------------------
+Recharts builds charts out of React components (<LineChart>, <BarChart>,
+<XAxis>, <YAxis>, <Tooltip>, <ResponsiveContainer>) instead of imperative canvas
+configs.
+
+Why <ResponsiveContainer width="100%" height="100%">?
+- SVG charts need pixel widths/heights.
+- Wrapping the chart in ResponsiveContainer inside a fixed-height parent
+  (e.g., className="w-full h-72") lets it resize smoothly on mobile and desktop.
+
+Output (o/p):
+Chart automatically scales from 360px mobile width to 1152px desktop width.
+
+
+2. DASHBOARD LAYOUT PATTERNS
+--------------------------------------------------------------------------------
+A standard executive dashboard follows top-down visual hierarchy:
+1. KPI Stat Cards (Top): Immediate health snapshot + weekly % change arrows.
+2. Trend Charts (Middle): Time-series LineChart comparing Planned vs Actual.
+3. Comparison Charts (Bottom): Horizontal BarChart ranking towers by progress.
+
+
+3. ACCESSIBILITY IN DATA VISUALIZATION
+--------------------------------------------------------------------------------
+Color alone is never enough (color-blind users cannot distinguish red vs green):
+1. Pair every risk color with an explicit text label ("On Track", "At Risk",
+   "Critical").
+2. Wrap chart containers with role="img" and a descriptive aria-label.
+3. Make KPI cards keyboard focusable (tabIndex={0} + focus-visible:ring-2).
+4. Add aria-label to trend badges ("16.7% up from last week").
+================================================================================
