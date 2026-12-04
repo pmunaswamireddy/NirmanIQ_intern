@@ -1,0 +1,22 @@
+================================================================================
+BUILDTRACK INTERNSHIP — DAY 20: STUDY MATERIAL & DEEP DIVE
+TOPIC: FRONTEND TESTING WITH VITEST & REACT TESTING LIBRARY
+================================================================================
+
+1. TESTING PHILOSOPHY: TEST BEHAVIOR, NOT IMPLEMENTATION
+--------------------------------------------------------------------------------
+Bad test: Checking internal state variable names or CSS wrapper divs.
+Good test: Clicking buttons, typing into labeled inputs, and asserting what the
+user sees on screen (`getByRole`, `getByLabelText`, `getByText`).
+
+2. VITEST VS JEST
+--------------------------------------------------------------------------------
+Vitest provides a Jest-compatible API (`describe`, `it`, `expect`, `vi.fn()`)
+while running natively on Vite + ESM—making startup and watch mode much faster.
+
+3. TESTING REACT QUERY COMPONENTS
+--------------------------------------------------------------------------------
+Components calling `useQuery` or `useMutation` require a `QueryClientProvider`.
+In tests, create a fresh `new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })`
+so failed requests fail immediately instead of retrying 3 times and timing out.
+================================================================================

@@ -83,6 +83,9 @@
     "day19:dev": "npm --prefix day19 run dev",
     "day19:build": "npm --prefix day19 run build",
     "day19:test": "npm --prefix day19 run test",
+    "day20:test": "npm --prefix day20 run test",
+    "day20:coverage": "npm --prefix day20 run coverage",
+    "day20:typecheck": "npm --prefix day20 run typecheck",
     "typecheck": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "lint": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "build": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit"
