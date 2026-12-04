@@ -1,0 +1,42 @@
+================================================================================
+BUILDTRACK INTERNSHIP — DAY 19: STUDY MATERIAL & DEEP DIVE
+TOPIC: ERROR HANDLING, LOADING STATES & UX POLISH
+================================================================================
+
+1. REACT ERROR BOUNDARIES (PAGE-LEVEL VS COMPONENT-LEVEL)
+--------------------------------------------------------------------------------
+A single uncaught JavaScript error during render normally unmounts the entire
+React tree (blank white screen). Error Boundaries catch render errors in child
+components using `getDerivedStateFromError` and `componentDidCatch`.
+
+- Page-level boundary (main.tsx): Last-resort safety net for the whole app.
+- Component-level boundary (App.tsx): Isolates individual widgets so if the
+  Tower Grid crashes, Project List and Activity Log keep working normally.
+
+Output (o/p):
+Clicking "Trigger Crash" on Tower Grid shows a rose fallback card with "Try Again"
+while Project List and Activity Log remain interactive.
+
+
+2. SKELETON LOADERS VS SPINNERS
+--------------------------------------------------------------------------------
+Spinners leave users guessing what is loading and cause layout shift (CLS) when
+data suddenly pops in. Skeletons (`animate-pulse`) mirror the exact card grid or
+row layout of the loaded UI, making perceived load times feel faster.
+
+
+3. EMPTY STATES & TOAST VS INLINE ERRORS
+--------------------------------------------------------------------------------
+- Empty States: Never show a blank white box when `items.length === 0`. Show an
+  icon, clear message, and a Call-To-Action button ("Create Project").
+- Inline Errors: Use for form field validation right next to the input.
+- Toast Notifications (sonner): Use for background/async feedback ("Project
+  created", "Site data synced", "Offline warning").
+
+
+4. KEYBOARD SHORTCUTS & INPUT GUARDS
+--------------------------------------------------------------------------------
+Single-letter shortcuts like `N` must check `isTypingTarget(e.target)` so typing
+the letter "n" inside a search box or form input does not accidentally open a
+modal dialog!
+================================================================================
