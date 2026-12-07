@@ -1,25 +1,13 @@
 'use client';
+import {useEffect} from 'react';
+import {useRouter} from 'next/navigation';
+import {getAuth} from '../lib/api';
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuthStore } from '../store/useAuthStore';
-
-export default function RootPage() {
-  const router = useRouter();
-  const { isAuthenticated, initialize } = useAuthStore();
-
-  useEffect(() => {
-    initialize();
-    if (isAuthenticated) {
-      router.replace('/dashboard');
-    } else {
-      router.replace('/login');
-    }
-  }, [isAuthenticated, router, initialize]);
-
-  return (
-    <div className="flex items-center justify-center min-h-[50vh]">
-      <div className="w-8 h-8 rounded-full border-2 border-sky-500 border-t-transparent animate-spin" />
-    </div>
-  );
+export default function HomePage(){
+  const router=useRouter();
+  useEffect(()=>{
+    const {token}=getAuth();
+    router.replace(token?'/projects':'/login');
+  },[router]);
+  return <div className="p-8 text-center text-xs text-slate-400">Redirecting...</div>;
 }

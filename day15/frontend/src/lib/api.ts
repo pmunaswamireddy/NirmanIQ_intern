@@ -1,125 +1,59 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3015';
+const API=process.env.NEXT_PUBLIC_API_URL||'http://localhost:3015';
 
-function getAuthHeader(): Record<string, string> {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('nirmaniq_token');
-    if (token) {
-      return { Authorization: `Bearer ${token}` };
-    }
+export interface AuthUser {
+  id:string;
+  email:string;
+  role:'PM'|'SE';
+}
+
+export function getAuth():{token:string|null;user:AuthUser|null}{
+  if(typeof window==='undefined') return {token:null,user:null};
+  const token=localStorage.getItem('day15_token');
+  const raw=localStorage.getItem('day15_user');
+  return {token,user:raw?JSON.parse(raw):null};
+}
+
+export function saveAuth(token:string,user:AuthUser){
+  localStorage.setItem('day15_token',token);
+  localStorage.setItem('day15_user',JSON.stringify(user));
+}
+
+export function clearAuth(){
+  localStorage.removeItem('day15_token');
+  localStorage.removeItem('day15_user');
+}
+
+async function request(path:string,options:RequestInit={}){
+  const {token}=getAuth();
+  const res=await fetch(`${API}${path}`,{
+    ...options,
+    headers:{
+      'Content-Type':'application/json',
+      ...(token?{Authorization:`Bearer ${token}`}:{}),
+      ...(options.headers||{}),
+    },
+  });
+  if(!res.ok){
+    const err=await res.json().catch(()=>({}));
+    const msg=Array.isArray(err.message)?err.message.join(', '):err.message;
+    throw new Error(msg||`Error ${res.status}`);
   }
-  return {};
+  return res.json();
 }
 
-async function handleResponse(res: Response) {
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({}));
-    const message = errorBody.message || `Request failed with status ${res.status}`;
-    throw new Error(Array.isArray(message) ? message.join(', ') : message);
-  }
-  return await res.json();
-}
-
-export async function apiLogin(email: string, password: string) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetProfile() {
-  const res = await fetch(`${API_BASE}/auth/me`, {
-    headers: { ...getAuthHeader() },
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetProjects(status?: string, search?: string) {
-  const params = new URLSearchParams();
-  if (status && status !== 'ALL') params.append('status', status);
-  if (search) params.append('search', search);
-
-  const url = `${API_BASE}/projects${params.toString() ? `?${params.toString()}` : ''}`;
-  const res = await fetch(url, {
-    headers: { ...getAuthHeader() },
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetProject(id: string) {
-  const res = await fetch(`${API_BASE}/projects/${id}`, {
-    headers: { ...getAuthHeader() },
-  });
-  return handleResponse(res);
-}
-
-export async function apiCreateProject(data: { name: string; description?: string; status?: string }) {
-  const res = await fetch(`${API_BASE}/projects`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeader(),
-    },
-    body: JSON.stringify(data),
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetTower(id: string) {
-  const res = await fetch(`${API_BASE}/towers/${id}`, {
-    headers: { ...getAuthHeader() },
-  });
-  return handleResponse(res);
-}
-
-export async function apiAddTower(projectId: string, data: { name: string; riskLevel?: number; floorCount?: number }) {
-  const res = await fetch(`${API_BASE}/projects/${projectId}/towers`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeader(),
-    },
-    body: JSON.stringify(data),
-  });
-  return handleResponse(res);
-}
-
-export async function apiUpdateFloorProgress(floorId: string, completionPercentage: number) {
-  const res = await fetch(`${API_BASE}/floors/${floorId}/progress`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeader(),
-    },
-    body: JSON.stringify({ completionPercentage }),
-  });
-  return handleResponse(res);
-}
-
-export async function apiUpdateProjectProgress(projectId: string, progress: number, note?: string) {
-  const res = await fetch(`${API_BASE}/projects/${projectId}/progress`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeader(),
-    },
-    body: JSON.stringify({ progress, note }),
-  });
-  return handleResponse(res);
-}
-
-export async function apiGetProgressUpdates(projectId: string) {
-  const res = await fetch(`${API_BASE}/progress/${projectId}`, {
-    headers: { ...getAuthHeader() },
-  });
-  return handleResponse(res);
-}
-
-export async function apiDeleteProject(id: string) {
-  const res = await fetch(`${API_BASE}/projects/${id}`, {
-    method: 'DELETE',
-    headers: { ...getAuthHeader() },
-  });
-  return handleResponse(res);
-}
+export const api={
+  login:(email:string,password:string)=>request('/auth/login',{method:'POST',body:JSON.stringify({email,password})}),
+  getProjects:(status?:string,search?:string)=>{
+    const sp=new URLSearchParams();
+    if(status&&status!=='ALL') sp.set('status',status);
+    if(search) sp.set('search',search);
+    return request(`/projects${sp.toString()?`?${sp.toString()}`:''}`);
+  },
+  getProject:(id:string)=>request(`/projects/${id}`),
+  createProject:(data:{name:string;location:string;status:string})=>request('/projects',{method:'POST',body:JSON.stringify(data)}),
+  updateProject:(id:string,data:{name?:string;location?:string;status?:string})=>request(`/projects/${id}`,{method:'PUT',body:JSON.stringify(data)}),
+  deleteProject:(id:string)=>request(`/projects/${id}`,{method:'DELETE'}),
+  createTower:(projectId:string,data:{name:string;floorCount:number})=>request(`/projects/${projectId}/towers`,{method:'POST',body:JSON.stringify(data)}),
+  getTower:(towerId:string)=>request(`/towers/${towerId}`),
+  updateFloorProgress:(floorId:string,completionPercentage:number)=>request(`/floors/${floorId}/progress`,{method:'PATCH',body:JSON.stringify({completionPercentage})}),
+};
