@@ -1,0 +1,28 @@
+================================================================================
+DAY 21 STUDY MATERIAL — ADVANCED NESTJS PATTERNS
+================================================================================
+
+1. INTERCEPTORS (REQUEST -> HANDLER -> RESPONSE PIPELINE)
+Interceptors wrap controller execution using RxJS Observables:
+- Before handler: CorrelationIdInterceptor assigns UUID + sets X-Correlation-Id.
+- Before handler: TenantContextInterceptor reads x-tenant-id onto request.
+- After handler (via RxJS pipe(map(...))): ResponseEnvelopeInterceptor wraps
+  the raw return value into { data, meta: { timestamp, correlationId } }.
+
+2. PIISAFELOGGER (ADR-051)
+Never log raw PII (emails, phone numbers, names) in production logs. Masking
+before writing to stdout prevents GDPR/privacy leaks in log aggregators.
+
+3. HIERARCHICAL ROLESGUARD
+Instead of listing every upper role manually on every endpoint (@Roles('PM','PD','CXO','TA','SA')),
+assign numeric ranks (SA:7 > TA:6 > PD:5 > CXO:4 > PM:3 > PE:2 > SE:1) and check
+userRank >= minRequiredRank.
+
+4. EVENT EMITTER (@nestjs/event-emitter)
+Decouples modules: ProgressService emits 'progress.created' without importing
+NotificationListener directly.
+
+5. CONFIG VALIDATION WITH JOI
+Fail fast at startup if DATABASE_URL or JWT_SECRET is missing instead of crashing
+hours later at runtime.
+================================================================================

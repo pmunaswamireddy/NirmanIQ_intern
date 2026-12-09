@@ -1,0 +1,24 @@
+================================================================================
+DAY 22 STUDY MATERIAL — RELATIONS, QUERIES, CACHING & TRANSACTIONS
+================================================================================
+
+1. SOLVING THE N+1 QUERY PROBLEM
+Naive code fetches 50 projects (1 query), then loops and runs 50 more queries
+for each project's towers (51 queries total!). Using QueryBuilder with LEFT JOIN
+and GROUP BY fetches everything in 1 SQL query.
+
+2. DATABASE INDEXES & EXPLAIN ANALYZE
+Adding @Index(['tenantId', 'createdAt']) and @Index(['towerId', 'createdAt'])
+converts slow Sequential Scans (O(N)) into fast B-Tree Index Scans (O(log N)).
+Use EXPLAIN ANALYZE SELECT ... in PostgreSQL to verify "Index Scan" is used.
+
+3. CACHE INVALIDATION
+Expensive dashboard aggregations are cached for 5 minutes (300,000 ms). When
+new progress is saved or towers are transferred, invalidatePrefix('dashboard:')
+clears stale cache entries immediately.
+
+4. ATOMIC TRANSACTIONS (QueryRunner)
+When transferring a project and all its towers to a new PE, both updates must
+succeed together or roll back together—never leaving half the towers assigned
+to the old PE.
+================================================================================

@@ -1,0 +1,25 @@
+================================================================================
+DAY 23 STUDY MATERIAL — TUS UPLOADS, OBJECT STORAGE, QUEUES & PAGINATION
+================================================================================
+
+1. RESUMABLE UPLOADS (TUS.IO PATTERN) VS MULTER
+On construction sites with weak 4G, uploading a 15 MB video via standard Multer
+fails completely at 90% and forces restarting from 0%. Resumable uploads send
+small chunks via PATCH with Upload-Offset headers so dropped connections resume
+from the last acknowledged byte offset.
+
+2. OBJECT STORAGE (MINIO / AZURE BLOB)
+Never store uploaded media inside the API container's local disk—if the
+container restarts or scales horizontally, files disappear. Always store to
+S3-compatible object storage (MinIO locally on port 9000).
+
+3. BACKGROUND JOB QUEUES (BULLMQ PATTERN)
+Do not block the HTTP upload response while generating thumbnails or running AI
+checks. Push a job onto the 'file-processing' queue and return 200 immediately;
+a background worker updates the record status from 'uploaded' -> 'processed'.
+
+4. OFFSET VS CURSOR PAGINATION
+- Offset (?page=2&limit=10): Great for admin tables where users jump to Page 5.
+- Cursor (?cursor=prj-5&limit=5): Best for infinite-scroll activity feeds so
+  new rows inserted at the top never cause duplicate items on the next page.
+================================================================================
