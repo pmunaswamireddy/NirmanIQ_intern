@@ -20,9 +20,14 @@ export function maskPii(input:string):string{
 
 @Injectable()
 export class PiiSafeLogger implements LoggerService {
+  private format(msg:unknown):string{
+    if(msg instanceof Error) return msg.message;
+    if(typeof msg==='string') return msg;
+    return JSON.stringify(msg);
+  }
+
   private write(level:string,message:unknown,context?:string,correlationId?:string){
-    const raw=typeof message==='string'?message:JSON.stringify(message);
-    const safe=maskPii(raw);
+    const safe=maskPii(this.format(message));
     const cid=correlationId?` [cid:${correlationId}]`:'';
     const ctx=context?` [${context}]`:'';
     process.stdout.write(`[${level}]${ctx}${cid} ${safe}\n`);
@@ -37,7 +42,8 @@ export class PiiSafeLogger implements LoggerService {
   }
 
   error(message:unknown,trace?:string,context?:string,correlationId?:string){
-    const safeTrace=trace?` | ${maskPii(trace)}`:'';
-    this.write('ERROR',`${typeof message==='string'?message:JSON.stringify(message)}${safeTrace}`,context,correlationId);
+    const ctx=trace&&!trace.includes('\n')&&!context?trace:context;
+    const stack=trace&&trace.includes('\n')?` | ${maskPii(trace.split('\n')[0])}`:'';
+    this.write('ERROR',`${this.format(message)}${stack}`,ctx,correlationId);
   }
 }

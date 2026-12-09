@@ -10,13 +10,6 @@ import {ProgressModule} from './progress.module';
   imports:[
     ConfigModule.forRoot({
       isGlobal:true,
-      ignoreEnvFile:true,
-      load:[()=>({
-        NODE_ENV:process.env.NODE_ENV||'development',
-        PORT:process.env.PORT||3021,
-        DATABASE_URL:process.env.DATABASE_URL||'postgres://user:secretpassword@localhost:5432/buildtrack_training',
-        JWT_SECRET:process.env.JWT_SECRET||'dev-secret-key-min-16-chars',
-      })],
       validationSchema:envValidationSchema,
     }),
     EventEmitterModule.forRoot(),

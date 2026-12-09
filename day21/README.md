@@ -8,6 +8,7 @@ Implements enterprise NestJS request lifecycle, logging, RBAC, events, and env v
 5. **Config + Joi** (`src/config.validation.ts`, `.env.example`): Validates `NODE_ENV`, `PORT`, `DATABASE_URL`, `JWT_SECRET`.
 
 ```bash
+cp .env.example .env   # Copy local environment variables if not present
 npm run day21:build
 npm run day21:test
 npm run day21:start
