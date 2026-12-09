@@ -7,9 +7,53 @@ Implements enterprise NestJS request lifecycle, logging, RBAC, events, and env v
 4. **Event Emitter** (`src/progress.module.ts`): `ProgressService` emits `'progress.created'`; `NotificationListener` handles `@OnEvent('progress.created')`.
 5. **Config + Joi** (`src/config.validation.ts`, `.env.example`): Validates `NODE_ENV`, `PORT`, `DATABASE_URL`, `JWT_SECRET`.
 
+## Commands
 ```bash
 cp .env.example .env   # Copy local environment variables if not present
 npm run day21:build
 npm run day21:test
 npm run day21:start
 ```
+
+---
+
+## Testing Day 21 APIs with Hoppscotch
+
+* **API Base URL**: `http://localhost:3021`
+
+### 1. Public Health Check (Interceptors + Envelope + Correlation ID)
+* **Method**: `GET`
+* **URL**: `http://localhost:3021/progress/health`
+* **Headers** *(optional)*: `x-correlation-id: my-trace-123`
+* **Expected (`200 OK`)**:
+  Response wrapped in `{ "data": { "status": "ok" }, "meta": { "timestamp": "...", "correlationId": "..." } }` plus `X-Correlation-Id` response header.
+
+### 2. Record Progress as SE (Events + `PiiSafeLogger` Masking + `@CurrentTenant`)
+* **Method**: `POST`
+* **URL**: `http://localhost:3021/progress`
+* **Headers**:
+  - `Content-Type: application/json`
+  - `x-role: SE`
+  - `x-user-email: intern@example.com`
+  - `x-tenant-id: tenant-west`
+* **Body**:
+  ```json
+  { "towerName": "Tower A", "floorNumber": 4, "percentage": 85 }
+  ```
+* **Expected (`201 Created`)**:
+  Returns `{ data: { id, towerName, floorNumber, percentage, tenantId: "tenant-west" }, meta: ... }`.
+  Terminal logs show masked email (`i****@example.com`) and `NotificationListener` output: `"PE notified about new progress on Tower A, Floor 4 (85%)"`.
+
+### 3. Hierarchical RolesGuard — Denied Case (`403 Forbidden`)
+* **Method**: `GET`
+* **URL**: `http://localhost:3021/progress/admin-summary`
+* **Headers**: `x-role: SE` *(or send with no `x-role` header)*
+* **Expected (`403 Forbidden`)**: `"Role 'SE' requires at least 'PM'"`.
+
+### 4. Hierarchical RolesGuard — Allowed via Higher Role (`200 OK`)
+* **Method**: `GET`
+* **URL**: `http://localhost:3021/progress/admin-summary`
+* **Headers**:
+  - `x-role: PD` *(try `PM`, `CXO`, `PD`, `TA`, or `SA` — all >= PM rank pass!)*
+  - `x-tenant-id: tenant-acme`
+* **Expected (`200 OK`)**: Returns `{ data: { viewerRole: "PD", tenantId: "tenant-acme", message: "Accessible to PM and above..." }, meta: ... }`.

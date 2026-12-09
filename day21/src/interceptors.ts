@@ -25,6 +25,13 @@ export class TenantContextInterceptor implements NestInterceptor {
   intercept(context:ExecutionContext,next:CallHandler):Observable<unknown>{
     const req=context.switchToHttp().getRequest();
     req.tenantId=req.headers?.['x-tenant-id']||req.user?.tenantId||'tenant-default';
+    if(!req.user&&req.headers?.['x-role']){
+      req.user={
+        role:String(req.headers['x-role']),
+        email:String(req.headers['x-user-email']||'intern@example.com'),
+        tenantId:req.tenantId,
+      };
+    }
     return next.handle();
   }
 }
