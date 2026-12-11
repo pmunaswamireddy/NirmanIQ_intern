@@ -1,0 +1,20 @@
+================================================================================
+DAY 24 STUDY MATERIAL — BACKEND TESTING WITH JEST & SUPERTEST
+================================================================================
+
+1. UNIT TESTS VS INTEGRATION TESTS
+- Unit Test (ProjectService, AuthService): Replaces database repositories with
+  jest.fn() mocks so business logic runs in milliseconds in complete isolation.
+- Integration Test (ProjectController + supertest): Boots the NestJS app with
+  ValidationPipe and Guards enabled, sending real HTTP requests to verify status
+  codes (200, 201, 400, 401, 403, 404).
+
+2. REFRESH TOKEN REUSE DETECTION
+Each refresh token carries a unique `jti` stored on the user record. Rotating a
+token issues a new `jti`. If an attacker replays an already-used token, the
+mismatch triggers immediate session revocation (`activeRefreshJti = null`).
+
+3. TEST HELPERS (createTestUser)
+Generating signed JWTs for PM or SE roles via a shared helper keeps e2e tests
+concise and avoids repeating auth boilerplate in every spec file.
+================================================================================

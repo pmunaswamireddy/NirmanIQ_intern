@@ -95,6 +95,12 @@
     "day23:build": "npm --prefix day23 run build",
     "day23:start": "npm --prefix day23 run start",
     "day23:test": "npm --prefix day23 run test",
+    "day24:build": "npm --prefix day24 run build",
+    "day24:test": "npm --prefix day24 run test",
+    "day24:coverage": "npm --prefix day24 run test:cov",
+    "day25:build": "npm --prefix day25 run build",
+    "day25:start": "npm --prefix day25 run start",
+    "day25:test": "npm --prefix day25 run test",
     "typecheck": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "lint": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "build": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit"

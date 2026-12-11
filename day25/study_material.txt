@@ -1,0 +1,23 @@
+================================================================================
+DAY 25 STUDY MATERIAL — DOCKER, MULTI-STAGE BUILDS & DOCKER COMPOSE
+================================================================================
+
+1. WHY MULTI-STAGE BUILDS MATTER
+A single-stage Node image carrying TypeScript, devDependencies, and source
+files can exceed 700+ MB. Multi-stage builds compile src/ -> dist/ in Stage 1
+('builder'), then copy only dist/ and production dependencies into Stage 2
+('runner' on node:20-alpine), shrinking the final image under 200 MB.
+
+2. DOCKER NETWORKING (SERVICE DISCOVERY)
+Inside docker-compose.yml, containers talk by service name instead of localhost:
+- api connects to DB_HOST=postgres, REDIS_HOST=redis, MINIO_HOST=minio.
+
+3. PERSISTENT VOLUMES & INIT SCRIPTS
+Named volumes (pg_data, minio_data) keep data across container restarts.
+Mounting ./docker/init.sql into /docker-entrypoint-initdb.d/ runs schema + seed
+SQL automatically on the very first Postgres boot.
+
+4. HEALTH CHECKS (GET /health)
+Returning { status, services: { database, redis, minio }, uptimeSeconds, version }
+lets Docker, Kubernetes, and load balancers verify dependencies are reachable.
+================================================================================
