@@ -10,8 +10,12 @@ services:
       - '3025:3025'
     environment:
       PORT: 3025
+      JWT_SECRET: friday-demo-secret
       DB_HOST: postgres
       DB_PORT: 5432
+      DB_USER: buildtrack_user
+      DB_PASSWORD: secretpassword
+      DB_NAME: buildtrack_db
       REDIS_HOST: redis
       REDIS_PORT: 6379
       MINIO_HOST: minio

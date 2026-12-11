@@ -4,4 +4,4 @@ COPY package*.json ./
 RUN npm install
 COPY . .
 EXPOSE 3025
-CMD ["npm", "run", "start"]
+CMD ["sh", "-c", "npm run build && (npx tsc -w &) && node --watch dist/main.js"]
