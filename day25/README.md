@@ -20,45 +20,6 @@ Containerizes the NestJS API and orchestrates the full local backend stack + Fri
 
 ---
 
-## Hoppscotch API Calls (`http://localhost:3025`)
-
-Start server with `npm run day25:start` (or `cd day25 && docker compose up --build`).
-
-### 1. Health Check
-- **`GET`** `http://localhost:3025/health` &rarr; Returns `{ status, services: { database, redis, minio }, uptimeSeconds, version, timestamp }`.
-
-### 2. Auth Login (Get JWT Token)
-- **`POST`** `http://localhost:3025/auth/login`
-  - Header: `Content-Type: application/json`
-  - PM Body: `{"email":"pm@example.com","password":"Password123!"}`
-  - SE Body: `{"email":"se@example.com","password":"Password123!"}`
-  - Copy the `accessToken` from the response and set Header **`Authorization: Bearer <ACCESS_TOKEN>`** on all requests below.
-
-### 3. Projects CRUD + Pagination + RBAC
-| Method | URL | Auth / Role | JSON Body |
-|---|---|---|---|
-| `GET` | `http://localhost:3025/projects?page=1&limit=10&search=Skyline` | `PM` or `SE` | — *(Without token returns `401`)* |
-| `POST` | `http://localhost:3025/projects` | **`PM` only** (`SE` gets `403`) | `{"name":"Harbor Tower","status":"ACTIVE"}` |
-| `PUT` | `http://localhost:3025/projects/1` | **`PM` only** | `{"name":"Skyline Updated","status":"COMPLETED"}` |
-| `DELETE` | `http://localhost:3025/projects/1` | **`PM` only** | — |
-
-### 4. tus.io Resumable Upload (MinIO URL) + Background Job Queue
-1. **Start Upload (`POST`)**:
-   - URL: `http://localhost:3025/projects/1/evidence/upload`
-   - Headers: `Authorization: Bearer <TOKEN>`, `Content-Type: application/json`
-   - Body: `{"filename":"site.jpg","mimeType":"image/jpeg","sizeBytes":11}`
-   - Copy `id` (`<UPLOAD_ID>`) from the response.
-2. **Send Chunk (`PATCH`)**:
-   - URL: `http://localhost:3025/projects/1/evidence/upload/<UPLOAD_ID>`
-   - Headers: `Authorization: Bearer <TOKEN>`, `Content-Type: application/json`, **`upload-offset: 0`**
-   - Body: `{"chunkText":"hello world"}`
-3. **Verify Background Job Completed (`GET`)**:
-   - URL: `http://localhost:3025/uploads/<UPLOAD_ID>`
-   - Headers: `Authorization: Bearer <TOKEN>`
-   - Returns `status: "processed"` and `thumbnailUrl` (`http://localhost:9000/buildtrack-uploads/thumbs/...`).
-
----
-
 ## Commands
 ```bash
 # Run full stack in Docker (when Docker Desktop is running)
@@ -70,3 +31,70 @@ npm run day25:test
 # Start API standalone on port 3025
 npm run day25:start
 ```
+
+---
+
+## Testing Day 25 APIs with Hoppscotch
+
+* **API Base URL**: `http://localhost:3025`
+
+### 1. Health Check (Postgres, Redis & MinIO Probes)
+* **Method**: `GET`
+* **URL**: `http://localhost:3025/health`
+* **Expected (`200 OK`)**:
+  ```json
+  {
+    "status": "degraded",
+    "services": { "database": "down", "redis": "down", "minio": "down" },
+    "uptimeSeconds": 12.34,
+    "version": "1.0.0",
+    "timestamp": "..."
+  }
+  ```
+  *(When running via `docker compose up`, all three services report `"up"` and `"status": "healthy"`.)*
+
+### 2. Auth Login (Get JWT Token)
+* **Method**: `POST`
+* **URL**: `http://localhost:3025/auth/login`
+* **Headers**: `Content-Type: application/json`
+* **PM Body** *(full CRUD + view)*:
+  ```json
+  { "email": "pm@example.com", "password": "Password123!" }
+  ```
+* **SE Body** *(view + upload only)*:
+  ```json
+  { "email": "se@example.com", "password": "Password123!" }
+  ```
+* **Action**: Copy `accessToken` and set **Authorization &rarr; Bearer `<accessToken>`** on all requests below.
+
+### 3. List Projects with Pagination & Search
+* **Method**: `GET`
+* **URL**: `http://localhost:3025/projects?page=1&limit=10&search=Skyline`
+* **Authorization**: Bearer `<accessToken>` (`PM` or `SE`)
+* **Test Unauthenticated (`401 Unauthorized`)**: Clear Authorization header and send again.
+
+### 4. Create / Update / Delete Project (PM Only — RBAC)
+* **Create (`POST`)**: `http://localhost:3025/projects`
+  - **Authorization**: Bearer `<pmToken>` (`SE` token returns `403 Forbidden`)
+  - **Headers**: `Content-Type: application/json`
+  - **Body**: `{ "name": "Harbor Tower", "status": "ACTIVE" }`
+* **Update (`PUT`)**: `http://localhost:3025/projects/1`
+  - **Body**: `{ "name": "Skyline Updated", "status": "COMPLETED" }`
+* **Delete (`DELETE`)**: `http://localhost:3025/projects/1`
+
+### 5. tus.io Resumable Upload + Background Job Queue
+1. **Start Upload (`POST`)**:
+   - **URL**: `http://localhost:3025/projects/1/evidence/upload`
+   - **Authorization**: Bearer `<accessToken>`
+   - **Headers**: `Content-Type: application/json`
+   - **Body**: `{ "filename": "site.jpg", "mimeType": "image/jpeg", "sizeBytes": 11 }`
+   - Copy `id` (`<UPLOAD_ID>`) from the response.
+2. **Send Chunk (`PATCH`)**:
+   - **URL**: `http://localhost:3025/projects/1/evidence/upload/<UPLOAD_ID>`
+   - **Authorization**: Bearer `<accessToken>`
+   - **Headers**: `Content-Type: application/json`, **`upload-offset: 0`**
+   - **Body**: `{ "chunkText": "hello world" }`
+3. **Check Processed Result (`GET`)**:
+   - **URL**: `http://localhost:3025/uploads/<UPLOAD_ID>`
+   - **Authorization**: Bearer `<accessToken>`
+   - **Expected (`200 OK`)**: `status: "processed"` with MinIO `url` and `thumbnailUrl`.

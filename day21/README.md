@@ -20,18 +20,6 @@ Implements enterprise NestJS request lifecycle, logging, RBAC, events, and env v
 
 ---
 
-## Hoppscotch / API Endpoints (`http://localhost:3021`)
-
-Start server first: `npm run day21:start`
-
-| Method | URL | Headers | Body / Notes |
-|---|---|---|---|
-| `GET` | `http://localhost:3021/progress/health` | *(Optional)* `x-tenant-id: tenant-west` | Public (`@Public()`). Returns `{ data: { status: "ok" }, meta: { timestamp, correlationId } }` + `X-Correlation-Id` header. |
-| `POST` | `http://localhost:3021/progress` | `Content-Type: application/json` | Body: `{"towerName":"Tower A","floorNumber":4,"percentage":85}`. *(Guarded by `RolesGuard`; without auth middleware attaching `req.user`, HTTP calls return `403`, tested via `npm run day21:test`.)* |
-| `GET` | `http://localhost:3021/progress/admin-summary` | — | Requires `PM+` role (`RolesGuard`, tested in `test-day21.cjs`). |
-
----
-
 ## Commands
 ```bash
 cp .env.example .env   # Copy local environment variables if not present
@@ -39,3 +27,46 @@ npm run day21:build
 npm run day21:test
 npm run day21:start
 ```
+
+---
+
+## Testing Day 21 APIs with Hoppscotch
+
+* **API Base URL**: `http://localhost:3021`
+
+### 1. Public Health Check (Interceptors + Envelope + Correlation ID)
+* **Method**: `GET`
+* **URL**: `http://localhost:3021/progress/health`
+* **Headers** *(optional)*: `x-correlation-id: my-trace-123`
+* **Expected (`200 OK`)**:
+  Response wrapped in `{ "data": { "status": "ok" }, "meta": { "timestamp": "...", "correlationId": "..." } }` plus `X-Correlation-Id` response header.
+
+### 2. Record Progress as SE (Events + `PiiSafeLogger` Masking + `@CurrentTenant`)
+* **Method**: `POST`
+* **URL**: `http://localhost:3021/progress`
+* **Headers**:
+  - `Content-Type: application/json`
+  - `x-role: SE`
+  - `x-user-email: intern@example.com`
+  - `x-tenant-id: tenant-west`
+* **Body**:
+  ```json
+  { "towerName": "Tower A", "floorNumber": 4, "percentage": 85 }
+  ```
+* **Expected (`201 Created`)**:
+  Returns `{ data: { id, towerName, floorNumber, percentage, tenantId: "tenant-west" }, meta: ... }`.
+  Terminal logs show masked email (`i****@example.com`) and `NotificationListener` output: `"PE notified about new progress on Tower A, Floor 4 (85%)"`.
+
+### 3. Hierarchical RolesGuard — Denied Case (`403 Forbidden`)
+* **Method**: `GET`
+* **URL**: `http://localhost:3021/progress/admin-summary`
+* **Headers**: `x-role: SE` *(or send with no `x-role` header)*
+* **Expected (`403 Forbidden`)**: `"Role 'SE' requires at least 'PM'"`.
+
+### 4. Hierarchical RolesGuard — Allowed via Higher Role (`200 OK`)
+* **Method**: `GET`
+* **URL**: `http://localhost:3021/progress/admin-summary`
+* **Headers**:
+  - `x-role: PD` *(try `PM`, `CXO`, `PD`, `TA`, or `SA` — all >= PM rank pass!)*
+  - `x-tenant-id: tenant-acme`
+* **Expected (`200 OK`)**: Returns `{ data: { viewerRole: "PD", tenantId: "tenant-acme", message: "Accessible to PM and above..." }, meta: ... }`.

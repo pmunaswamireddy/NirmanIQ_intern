@@ -19,22 +19,52 @@ Implements advanced TypeORM database patterns, caching, and atomic transactions:
 
 ---
 
-## Hoppscotch / API Endpoints (`http://localhost:3022`)
-
-Start server first: `npm run day22:start` (No auth token required on these demo endpoints)
-
-| Method | URL | Headers | JSON Body / Result |
-|---|---|---|---|
-| `GET` | `http://localhost:3022/projects/summary?tenantId=t-acme` | — | Returns each project with `towerCount`, `latestProgress`, and `assignedPeName`. |
-| `GET` | `http://localhost:3022/dashboard/stats?tenantId=t-acme` | — | 1st call: `fromCache: false` (~30ms). 2nd call: `fromCache: true` (0ms). |
-| `POST` | `http://localhost:3022/progress` | `Content-Type: application/json` | `{"tenantId":"t-acme","towerId":"tw3","percentage":100}` &rarr; saves entry and invalidates `dashboard:` cache. |
-| `POST` | `http://localhost:3022/projects/p1/transfer` | `Content-Type: application/json` | `{"newPeId":"u2"}` &rarr; reassigns Project `p1` and all its towers to `Priya PE` (`u2`) and clears cache. |
-
----
-
 ## Commands
 ```bash
 npm run day22:build
 npm run day22:test
 npm run day22:start
 ```
+
+---
+
+## Testing Day 22 APIs with Hoppscotch
+
+* **API Base URL**: `http://localhost:3022`
+
+### 1. Project Summaries (Single-Pass Aggregation, No N+1)
+* **Method**: `GET`
+* **URL**: `http://localhost:3022/projects/summary?tenantId=t-acme`
+* **Expected (`200 OK`)**: Lists `Skyline Heights` (`towerCount: 2`, `assignedPeName: "Alex Dev"`) and `Metro Plaza` (`towerCount: 1`, `assignedPeName: "Priya PE"`).
+
+### 2. Dashboard Stats — Cache Miss vs Cache Hit Speedup
+* **Method**: `GET`
+* **URL**: `http://localhost:3022/dashboard/stats?tenantId=t-acme`
+* **1st Call (`200 OK`)**: `"fromCache": false`, `"elapsedMs": ~25-40`.
+* **2nd Call (Send again right away)**: `"fromCache": true`, `"elapsedMs": 0` (served from 5-min TTL cache).
+
+### 3. Record Progress & Verify Automatic Cache Invalidation
+* **Method**: `POST`
+* **URL**: `http://localhost:3022/progress`
+* **Headers**: `Content-Type: application/json`
+* **Body**:
+  ```json
+  { "tenantId": "t-acme", "towerId": "tw3", "percentage": 100 }
+  ```
+* **Expected (`201 Created`)**: Saves entry and invalidates `dashboard:t-acme`.
+* **Follow-up**: Re-run `GET /dashboard/stats?tenantId=t-acme` &rarr; `"fromCache": false` and `"completionPct"` increases!
+
+### 4. Atomic Project & Towers Transfer (`POST /projects/:id/transfer`)
+* **Method**: `POST`
+* **URL**: `http://localhost:3022/projects/p1/transfer`
+* **Headers**: `Content-Type: application/json`
+* **Body**:
+  ```json
+  { "newPeId": "u2" }
+  ```
+* **Expected (`201 Created`)**: Returns `{ "success": true, "projectId": "p1", "newPeId": "u2", "reassignedTowers": 2 }`.
+* **Follow-up**: Re-run `GET /projects/summary?tenantId=t-acme` &rarr; `Skyline Heights` now shows `"assignedPeName": "Priya PE"`.
+
+### 5. Error Cases to Test (`404 Not Found`)
+* `POST http://localhost:3022/progress` with `{ "towerId": "invalid-id", "percentage": 50 }` &rarr; `404 Tower not found`.
+* `POST http://localhost:3022/projects/p1/transfer` with `{ "newPeId": "unknown-pe" }` &rarr; `404 Project or target PE not found`.

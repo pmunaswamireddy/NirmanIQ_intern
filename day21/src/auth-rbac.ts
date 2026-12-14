@@ -21,7 +21,8 @@ export const Roles=(...roles:RoleCode[])=>SetMetadata(ROLES_KEY,roles);
 export const Public=()=>SetMetadata(PUBLIC_KEY,true);
 
 export const CurrentUser=createParamDecorator((_data:unknown,ctx:ExecutionContext)=>{
-  return ctx.switchToHttp().getRequest().user;
+  const req=ctx.switchToHttp().getRequest();
+  return req.user||{email:req.headers?.['x-user-email'],role:req.headers?.['x-role']};
 });
 
 export const CurrentTenant=createParamDecorator((_data:unknown,ctx:ExecutionContext)=>{
@@ -45,8 +46,8 @@ export class RolesGuard implements CanActivate {
     ]);
     if(!required||required.length===0) return true;
 
-    const {user}=context.switchToHttp().getRequest();
-    const userRole=String(user?.role||'').toUpperCase() as RoleCode;
+    const req=context.switchToHttp().getRequest();
+    const userRole=String(req.user?.role||req.headers?.['x-role']||'').toUpperCase() as RoleCode;
     const userRank=ROLE_RANK[userRole]||0;
     if(userRank===0){
       throw new ForbiddenException('Missing or invalid user role');
