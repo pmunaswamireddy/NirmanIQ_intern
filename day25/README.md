@@ -32,6 +32,19 @@ npm run day25:test
 npm run day25:start
 ```
 
+### Docker Compose Commands Reference
+
+| Command | What It Does | When to Use It |
+|---|---|---|
+| `docker compose up` | Pulls/builds images, starts all containers, and streams live logs in your terminal. | First run or watching live logs (`Ctrl+C` stops). |
+| `docker compose up -d` | Runs all containers in **detached (background)** mode. | Normal daily development. |
+| `docker compose up --build` | Rebuilds the `api` image before starting containers. | After editing `package.json` or `Dockerfile`. |
+| `docker compose down` | Stops and removes containers/network while **keeping** `pg_data` & `minio_data` volumes. | Stopping work while keeping your database data. |
+| `docker compose down -v` | Stops/removes containers **AND deletes volumes** (`pg_data`, `minio_data`). | Resetting Postgres cleanly to re-run `docker/init.sql`. |
+| `docker compose ps` | Lists status and ports of every service. | Checking if `api`, `postgres`, `redis`, `minio` are running. |
+| `docker compose logs -f api` | Streams live logs for a single service (`api`, `postgres`, etc.). | Debugging NestJS or DB logs when using `-d`. |
+| `docker compose exec postgres psql -U buildtrack_user -d buildtrack_db` | Opens interactive PostgreSQL SQL shell inside `postgres`. | Querying tables (`SELECT * FROM projects;`) directly. |
+
 ---
 
 ## Testing Day 25 APIs with Hoppscotch
