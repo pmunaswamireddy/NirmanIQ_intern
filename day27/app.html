@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>BuildTrack - Tower Progress Tracker</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#020617;color:#f8fafc;margin:0;padding:24px;}
+    .card{background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:16px;margin-bottom:14px;}
+    input,button,select{padding:8px 12px;border-radius:6px;border:1px solid #334155;background:#020617;color:#f8fafc;}
+    button{background:#2563eb;border-color:#2563eb;cursor:pointer;font-weight:600;}
+    button.danger{background:#dc2626;border-color:#dc2626;}
+    button.secondary{background:#1e293b;border-color:#334155;}
+    .hidden{display:none;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  </style>
+</head>
+<body>
+  <section id="login-view" class="card" style="max-width:380px;margin:40px auto;">
+    <h1>Sign In</h1>
+    <form id="login-form" style="display:grid;gap:10px;">
+      <label>Email <input id="email" type="email" value="" required /></label>
+      <label>Password <input id="password" type="password" value="" required /></label>
+      <button type="submit">Sign In</button>
+    </form>
+  </section>
+
+  <section id="dashboard-view" class="hidden" style="max-width:800px;margin:0 auto;">
+    <header class="row" style="justify-content:space-between;margin-bottom:16px;">
+      <h1>Dashboard</h1>
+      <div class="row">
+        <span data-testid="header-username"></span>
+        <button id="logout-btn" class="secondary">Logout</button>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>Create Project</h2>
+      <form id="create-form" class="row">
+        <input id="new-project-name" aria-label="Project Name" placeholder="Project Name" required />
+        <button type="submit">Add Project</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Projects</h2>
+      <div id="projects-list"></div>
+    </div>
+
+    <div id="delete-dialog" role="dialog" aria-modal="true" class="card hidden" style="border-color:#dc2626;">
+      <p>Confirm project deletion?</p>
+      <div class="row">
+        <button id="confirm-delete-btn" class="danger">Confirm Delete</button>
+        <button id="cancel-delete-btn" class="secondary">Cancel</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tower-view" class="hidden" style="max-width:800px;margin:0 auto;">
+    <button id="back-btn" class="secondary" style="margin-bottom:12px;">Back to Dashboard</button>
+    <div class="card">
+      <h1 id="tower-title">Tower A</h1>
+      <p>Tower Progress: <strong data-testid="tower-chart-value">50%</strong></p>
+      <svg width="300" height="22" aria-label="Tower Progress Bar Chart">
+        <rect x="0" y="2" width="300" height="18" rx="6" fill="#1e293b"></rect>
+        <rect id="chart-bar" x="0" y="2" width="150" height="18" rx="6" fill="#10b981"></rect>
+      </svg>
+    </div>
+    <div class="card">
+      <h2>Update Floor 1 Progress</h2>
+      <form id="floor-form" class="row">
+        <input id="floor-pct" type="number" min="0" max="100" aria-label="Floor Completion" value="50" />
+        <button type="submit">Update Progress</button>
+      </form>
+    </div>
+  </section>
+
+  <script>
+    let projects=[{id:'p1',name:'Skyline Heights',floor1:50}];
+    let pendingDeleteId=null;
+    let activeProjectId='p1';
+
+    function showView(id){
+      ['login-view','dashboard-view','tower-view'].forEach((v)=>document.getElementById(v).classList.add('hidden'));
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function renderProjects(){
+      const root=document.getElementById('projects-list');
+      root.innerHTML='';
+      projects.forEach((p)=>{
+        const div=document.createElement('div');
+        div.className='row';
+        div.style.justifyContent='space-between';
+        div.style.padding='8px 0';
+        div.innerHTML=`
+          <span><strong>${p.name}</strong> (<span data-testid="proj-pct-${p.id}">${p.floor1}%</span>)</span>
+          <span class="row">
+            <button type="button" class="secondary" data-open="${p.id}">Open Tower</button>
+            <button type="button" class="secondary" data-edit="${p.id}">Edit</button>
+            <button type="button" class="danger" data-del="${p.id}">Delete</button>
+          </span>`;
+        root.appendChild(div);
+      });
+      root.querySelectorAll('[data-open]').forEach((b)=>b.onclick=()=>{
+        activeProjectId=b.dataset.open;
+        const p=projects.find((x)=>x.id===activeProjectId);
+        document.getElementById('tower-title').textContent=p.name+' - Tower A';
+        document.getElementById('floor-pct').value=String(p.floor1);
+        document.querySelector('[data-testid="tower-chart-value"]').textContent=p.floor1+'%';
+        document.getElementById('chart-bar').setAttribute('width',String(p.floor1*3));
+        location.hash='#tower';
+        showView('tower-view');
+      });
+      root.querySelectorAll('[data-edit]').forEach((b)=>b.onclick=()=>{
+        const p=projects.find((x)=>x.id===b.dataset.edit);
+        p.name=p.name+' Updated';
+        renderProjects();
+      });
+      root.querySelectorAll('[data-del]').forEach((b)=>b.onclick=()=>{
+        pendingDeleteId=b.dataset.del;
+        document.getElementById('delete-dialog').classList.remove('hidden');
+      });
+    }
+
+    document.getElementById('login-form').onsubmit=(e)=>{
+      e.preventDefault();
+      document.querySelector('[data-testid="header-username"]').textContent='Alex Dev';
+      location.hash='#dashboard';
+      showView('dashboard-view');
+      renderProjects();
+    };
+
+    document.getElementById('create-form').onsubmit=(e)=>{
+      e.preventDefault();
+      const input=document.getElementById('new-project-name');
+      if(!input.value.trim()) return;
+      projects.push({id:'p'+Date.now(),name:input.value.trim(),floor1:0});
+      input.value='';
+      renderProjects();
+    };
+
+    document.getElementById('confirm-delete-btn').onclick=()=>{
+      projects=projects.filter((p)=>p.id!==pendingDeleteId);
+      pendingDeleteId=null;
+      document.getElementById('delete-dialog').classList.add('hidden');
+      renderProjects();
+    };
+    document.getElementById('cancel-delete-btn').onclick=()=>{
+      pendingDeleteId=null;
+      document.getElementById('delete-dialog').classList.add('hidden');
+    };
+
+    document.getElementById('floor-form').onsubmit=(e)=>{
+      e.preventDefault();
+      const val=Number(document.getElementById('floor-pct').value);
+      const p=projects.find((x)=>x.id===activeProjectId);
+      p.floor1=val;
+      document.querySelector('[data-testid="tower-chart-value"]').textContent=val+'%';
+      document.getElementById('chart-bar').setAttribute('width',String(val*3));
+    };
+
+    document.getElementById('back-btn').onclick=()=>{
+      location.hash='#dashboard';
+      showView('dashboard-view');
+      renderProjects();
+    };
+  </script>
+</body>
+</html>

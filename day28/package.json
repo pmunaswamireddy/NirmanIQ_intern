@@ -1,0 +1,21 @@
+{
+  "name": "day28-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm --prefix packages/types run build && npm --prefix apps/api run build && npm --prefix apps/web run build",
+    "typecheck": "npm --prefix packages/types run build && npm --prefix apps/web run typecheck",
+    "start:api": "npm --prefix apps/api run start",
+    "test": "npm run build && node test-day28.cjs"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ]
+  }
+}

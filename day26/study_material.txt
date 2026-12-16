@@ -1,0 +1,19 @@
+================================================================================
+DAY 26 STUDY MATERIAL — FULL-STACK INTEGRATION (FETCH CLIENT + REACT QUERY)
+================================================================================
+
+1. WHY FETCH OVER AXIOS
+Native fetch requires zero extra dependency, works identically in Browser and
+Next.js Server Components, and can be wrapped in a clean typed ApiClient class:
+`get<T>(path): Promise<T>`.
+
+2. AUTOMATIC 401 TOKEN REFRESH & 500 TOAST INTERCEPTION
+Instead of duplicating auth headers and try/catch toast logic in every page,
+ApiClient.request() attaches the Zustand accessToken automatically, calls
+POST /auth/refresh once on 401 (logging out on failure), and triggers
+toast.error() on 500+ responses.
+
+3. CORS (CROSS-ORIGIN RESOURCE SHARING)
+Because the frontend (:3027) and API (:3026) run on different ports, NestJS
+must call app.enableCors({ origin: ['http://localhost:3027'], credentials: true }).
+================================================================================

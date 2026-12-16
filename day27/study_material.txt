@@ -1,0 +1,17 @@
+================================================================================
+DAY 27 STUDY MATERIAL — E2E TESTING WITH PLAYWRIGHT
+================================================================================
+
+1. PLAYWRIGHT VS SELENIUM
+Playwright auto-waits for elements to become visible/clickable, communicates
+directly over browser DevTools protocols, and records traces/videos out of the box.
+
+2. PAGE OBJECT MODEL (POM)
+Instead of repeating selectors in every test file, DashboardPage encapsulates
+locators and actions (login, createProject, deleteProject). If a button text
+changes, you update 1 line in DashboardPage.ts.
+
+3. ACCESSIBILITY-FIRST SELECTORS
+Prefer getByRole('button', { name: '...' }), getByLabel('...'), and
+getByTestId('...') over brittle CSS class selectors.
+================================================================================

@@ -1,0 +1,17 @@
+================================================================================
+DAY 28 STUDY MATERIAL — MONOREPO, SWAGGER & CODE QUALITY
+================================================================================
+
+1. WHY MONOREPO + SHARED TYPES
+Without shared packages, backend DTO changes silently break frontend forms at
+runtime. With `@training/types` inside `packages/types/`, updating a field in
+ProjectDto immediately flags compile errors across both `apps/api` and `apps/web`.
+
+2. TURBOREPO PIPELINES (turbo.json)
+`"dependsOn": ["^build"]` tells Turbo to always compile `@training/types`
+before building `apps/api` or `apps/web`, and caches unchanged builds.
+
+3. SWAGGER / OPENAPI (@nestjs/swagger)
+Adding @ApiTags, @ApiOperation, and @ApiProperty() generates live interactive API
+documentation at /api/docs directly from TypeScript DTOs—never out of date.
+================================================================================
