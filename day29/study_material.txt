@@ -1,0 +1,24 @@
+================================================================================
+DAY 29 STUDY MATERIAL — SECURITY FUNDAMENTALS (OWASP TOP 10 & NESTJS)
+================================================================================
+
+1. OWASP TOP 10 CORE RISKS
+- Injection (SQLi): Never concatenate user input (`SELECT * WHERE name='${q}'`).
+  Always use parameterized queries (`WHERE name = $1`, `[q]`) so SQL commands and
+  user data stay strictly separated.
+- Broken Auth & Brute Force: Mitigated with bcrypt hashing, short-lived JWTs,
+  and strict ThrottlerGuard rate limits (5 req/min on /auth/login).
+- XSS (Cross-Site Scripting): React escapes `{text}` automatically. Avoid
+  `dangerouslySetInnerHTML`, escape untrusted input, and enforce CSP headers.
+- Broken Access Control: Never trust client-hidden buttons; enforce JwtAuthGuard +
+  RolesGuard + tenant ownership checks on the backend.
+
+2. HELMET & CSP HEADERS
+Helmet sets HTTP headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options`,
+and `Content-Security-Policy`) telling browsers to block inline scripts and
+prevent clickjacking iframes.
+
+3. MASS ASSIGNMENT PROTECTION
+Setting `whitelist: true` and `forbidNonWhitelisted: true` on NestJS
+ValidationPipe stops attackers from injecting `{ isAdmin: true }` into DTOs.
+================================================================================

@@ -110,6 +110,9 @@
     "day28:build": "npm --prefix day28 run build",
     "day28:api": "npm --prefix day28 run start:api",
     "day28:test": "npm --prefix day28 run test",
+    "day29:build": "npm --prefix day29 run build",
+    "day29:start": "npm --prefix day29 run start",
+    "day29:test": "npm --prefix day29 run test",
     "typecheck": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "lint": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "build": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit"
