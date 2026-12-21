@@ -1,5 +1,5 @@
 'use client';
-import React from 'react';
+import React,{useState} from 'react';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
 import {useAuthStore} from '@/stores/auth.store';
@@ -8,7 +8,7 @@ import {toast} from 'sonner';
 
 export function Card({children,className=''}:{children:React.ReactNode;className?:string}){
   return (
-    <div className={`rounded-xl border border-slate-800 bg-slate-900/80 p-5 shadow-sm backdrop-blur ${className}`}>
+    <div className={`min-w-0 rounded-xl border border-slate-800 bg-slate-900/80 p-4 shadow-sm backdrop-blur sm:p-5 ${className}`}>
       {children}
     </div>
   );
@@ -48,6 +48,7 @@ export function Navbar(){
   const router=useRouter();
   const user=useAuthStore((s)=>s.user);
   const logout=useAuthStore((s)=>s.logout);
+  const [menuOpen,setMenuOpen]=useState(false);
 
   const links=[
     {href:'/dashboard',label:'Dashboard'},
@@ -56,6 +57,7 @@ export function Navbar(){
   ];
 
   const handleLogout=async ()=>{
+    setMenuOpen(false);
     try{
       await apiRequest('/auth/logout',{method:'POST',silentError:true});
     }catch(e){
@@ -67,19 +69,19 @@ export function Navbar(){
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/85 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-        <div className="flex items-center gap-6">
-          <Link href="/dashboard" className="flex items-center gap-2 text-sm font-bold tracking-wide text-white">
+    <header className="sticky top-0 z-30 w-full border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:gap-4">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+          <Link href="/dashboard" className="flex shrink-0 items-center gap-2 text-sm font-bold tracking-wide text-white">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500 text-xs font-black text-slate-950">BT</span>
             <span>BuildTrack</span>
           </Link>
-          <nav className="flex items-center gap-1" aria-label="Main navigation">
+          <nav className="hidden items-center gap-1 sm:flex" aria-label="Main navigation">
             {links.map((l)=>(
               <Link
                 key={l.href}
                 href={l.href}
-                className={`rounded-lg px-3 py-1.5 text-sm transition ${
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition ${
                   pathname?.startsWith(l.href)
                     ?'bg-slate-800 font-medium text-sky-300'
                     :'text-slate-400 hover:bg-slate-900 hover:text-white'
@@ -91,10 +93,10 @@ export function Navbar(){
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {user?(
             <>
-              <div className="hidden text-right sm:block">
+              <div className="hidden text-right md:block">
                 <p className="text-xs font-medium text-slate-200">{user.name}</p>
                 <p className="text-[11px] text-slate-400">{user.email}</p>
               </div>
@@ -102,21 +104,62 @@ export function Navbar(){
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                className="whitespace-nowrap rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 sm:px-3"
               >
                 Sign out
+              </button>
+              <button
+                type="button"
+                aria-label="Toggle navigation menu"
+                aria-expanded={menuOpen}
+                onClick={()=>setMenuOpen((v)=>!v)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 sm:hidden"
+              >
+                {menuOpen?(
+                  <span className="text-base leading-none">×</span>
+                ):(
+                  <span className="flex flex-col gap-1" aria-hidden="true">
+                    <span className="block h-0.5 w-4 bg-slate-200" />
+                    <span className="block h-0.5 w-4 bg-slate-200" />
+                    <span className="block h-0.5 w-4 bg-slate-200" />
+                  </span>
+                )}
               </button>
             </>
           ):(
             <Link
               href="/login"
-              className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+              className="whitespace-nowrap rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
             >
               Sign in
             </Link>
           )}
         </div>
       </div>
+
+      {user&&menuOpen&&(
+        <nav aria-label="Mobile navigation" className="border-t border-slate-800 bg-slate-950 px-4 py-3 sm:hidden">
+          <div className="mb-2 border-b border-slate-800 pb-2 text-xs text-slate-400">
+            <span className="font-medium text-slate-200">{user.name}</span> ({user.email})
+          </div>
+          <div className="flex flex-col gap-1">
+            {links.map((l)=>(
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={()=>setMenuOpen(false)}
+                className={`rounded-lg px-3 py-2 text-sm transition ${
+                  pathname?.startsWith(l.href)
+                    ?'bg-slate-800 font-medium text-sky-300'
+                    :'text-slate-300 hover:bg-slate-900 hover:text-white'
+                }`}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

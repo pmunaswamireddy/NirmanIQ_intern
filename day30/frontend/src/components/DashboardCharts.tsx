@@ -33,18 +33,18 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
   const barColor=(risk:0|1|2)=>risk===2?'#f43f5e':risk===1?'#f59e0b':'#10b981';
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid min-w-0 gap-5 lg:grid-cols-2">
       <ErrorBoundary fallbackTitle="Trend chart unavailable">
-        <Card>
+        <Card className="overflow-hidden">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-white">Planned vs Actual Progress</h3>
               <p className="text-xs text-slate-400">8-week cumulative site completion</p>
             </div>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trend}>
+              <LineChart data={trend} margin={{top:8,right:8,left:-16,bottom:0}}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="week" stroke="#94a3b8" fontSize={12} />
                 <YAxis domain={[0,100]} stroke="#94a3b8" fontSize={12} tickFormatter={(v)=>`${v}%`} />
@@ -58,7 +58,7 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
       </ErrorBoundary>
 
       <ErrorBoundary fallbackTitle="Tower comparison chart unavailable">
-        <Card>
+        <Card className="overflow-hidden">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">Tower Comparison by Risk</h3>
@@ -76,9 +76,9 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
               <option value="CRITICAL">Critical</option>
             </select>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={filtered} layout="vertical" margin={{left:16,right:16}}>
+              <BarChart data={filtered} layout="vertical" margin={{left:0,right:12}}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis type="number" domain={[0,100]} stroke="#94a3b8" fontSize={12} tickFormatter={(v)=>`${v}%`} />
                 <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={72} />
