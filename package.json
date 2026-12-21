@@ -113,6 +113,12 @@
     "day29:build": "npm --prefix day29 run build",
     "day29:start": "npm --prefix day29 run start",
     "day29:test": "npm --prefix day29 run test",
+    "day30:build": "npm --prefix day30 run build",
+    "day30:backend": "npm --prefix day30 run backend",
+    "day30:frontend": "npm --prefix day30 run frontend",
+    "day30:test": "npm --prefix day30 run test",
+    "day30:cov:backend": "npm --prefix day30 run cov:backend",
+    "day30:cov:frontend": "npm --prefix day30/frontend run coverage",
     "typecheck": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "lint": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit",
     "build": "node ./node_modules/typescript/lib/tsc.js -p tsconfig.json --noEmit"
