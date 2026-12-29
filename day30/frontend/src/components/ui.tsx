@@ -134,10 +134,15 @@ export function Navbar(){
                 type="button"
                 onClick={()=>setPaletteOpen(true)}
                 aria-label="Open command palette"
-                className="hidden items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800 sm:inline-flex"
+                title="Search (Ctrl+K)"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-slate-800"
               >
-                <span>Search</span>
-                <kbd className="rounded border border-slate-700 px-1 text-[10px] text-slate-400">Ctrl+K</kbd>
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <span className="hidden sm:inline">Search</span>
+                <kbd className="hidden rounded border border-slate-700 px-1 text-[10px] text-slate-400 lg:inline">Ctrl+K</kbd>
               </button>
 
               <button
@@ -145,22 +150,35 @@ export function Navbar(){
                 onClick={toggleTheme}
                 aria-label="Toggle color theme"
                 title={`Switch to ${theme==='dark'?'light':'dark'} mode`}
-                className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-200 transition hover:bg-slate-800"
               >
-                {theme==='dark'?'Light':'Dark'}
+                {theme==='dark'?(
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                  </svg>
+                ):(
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+                  </svg>
+                )}
               </button>
 
               <div className="relative">
                 <button
                   type="button"
                   aria-label="Notifications"
+                  title="Live notifications"
                   onClick={()=>{setNotifOpen((v)=>!v);if(!notifOpen) markAllRead();}}
-                  className="relative rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+                  className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-200 transition hover:bg-slate-800"
                 >
-                  Bell
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
                   {unread>0&&(
-                    <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
-                      {unread}
+                    <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                      {unread>9?'9+':unread}
                     </span>
                   )}
                 </button>
@@ -190,16 +208,23 @@ export function Navbar(){
                 )}
               </div>
 
-              <Link href="/profile" className="hidden items-center gap-1.5 md:inline-flex">
+              <Link href="/profile" title="Profile & Security" className="hidden items-center gap-1.5 md:inline-flex">
                 <Badge label={user.role} tone={user.role==='SA'?'purple':user.role==='PM'?'sky':'emerald'} />
               </Link>
 
               <button
                 type="button"
                 onClick={handleLogout}
-                className="whitespace-nowrap rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                aria-label="Sign out"
+                title="Sign out"
+                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 px-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
               >
-                Sign out
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span className="hidden sm:inline">Sign out</span>
               </button>
 
               <button
