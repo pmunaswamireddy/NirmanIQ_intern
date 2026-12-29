@@ -10,6 +10,7 @@ import {
 import {Type} from 'class-transformer';
 import {randomUUID} from 'node:crypto';
 import {StoreService,ProjectRecord,TowerRecord,SiteIssueRecord,FloorCommentRecord} from './store.service';
+import {MinioService} from './minio.service';
 import {RealtimeService} from './realtime.module';
 import {Roles,CurrentUser,AuthUser} from '../common/security';
 import {escapeHtml,escapeCsvCell} from '../common/http-infra';
@@ -40,6 +41,14 @@ export class CreateProjectDto {
   @Min(0)
   @Max(20)
   initialTowers?:number;
+
+  @ApiProperty({example:4,required:false})
+  @IsOptional()
+  @Type(()=>Number)
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  initialFloors?:number;
 }
 
 export class UpdateProjectDto {
@@ -86,6 +95,55 @@ export class UpdateFloorProgressDto {
   @Min(0)
   @Max(100)
   completionPercentage!:number;
+}
+
+export class UpdateTowerDto {
+  @ApiProperty({example:'North Tower'})
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(60)
+  name?:string;
+}
+
+export class AddFloorDto {
+  @ApiProperty({example:5,required:false})
+  @IsOptional()
+  @Type(()=>Number)
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  floorNumber?:number;
+
+  @ApiProperty({example:'Penthouse',required:false})
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  label?:string;
+
+  @ApiProperty({example:0,required:false})
+  @IsOptional()
+  @Type(()=>Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  completionPercentage?:number;
+}
+
+export class UpdateFloorDto {
+  @ApiProperty({example:'Ground Lobby',required:false})
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  label?:string;
+
+  @ApiProperty({example:2,required:false})
+  @IsOptional()
+  @Type(()=>Number)
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  floorNumber?:number;
 }
 
 export class CreateIssueDto {
@@ -208,6 +266,7 @@ export class NotificationListener {
 export class ProjectsService {
   constructor(
     private readonly store:StoreService,
+    private readonly minio:MinioService,
     private readonly events:EventEmitter2,
     private readonly realtime:RealtimeService,
   ) {}
@@ -278,10 +337,12 @@ export class ProjectsService {
       createdAt:new Date().toISOString(),
     };
     this.store.projects.unshift(project);
+    this.store.persistProject(project);
 
     const initial=dto.initialTowers||0;
+    const floorsPerTower=dto.initialFloors||4;
     for (let i=0;i<initial;i++){
-      this.createTower(project.id,{name:`Tower ${String.fromCharCode(65+i)}`,floorCount:4},actor);
+      this.createTower(project.id,{name:`Tower ${String.fromCharCode(65+i)}`,floorCount:floorsPerTower},actor);
     }
 
     this.store.addActivity({
@@ -303,6 +364,7 @@ export class ProjectsService {
     if(dto.name!==undefined) project.name=escapeHtml(dto.name.trim());
     if(dto.location!==undefined) project.location=escapeHtml(dto.location.trim());
     if(dto.status!==undefined) project.status=dto.status;
+    this.store.persistProject(project);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Updated project ${project.name}`,
@@ -325,6 +387,13 @@ export class ProjectsService {
     this.store.floors=this.store.floors.filter((f)=>!towerIds.has(f.towerId));
     this.store.issues=this.store.issues.filter((i)=>i.projectId!==id);
     this.store.comments=this.store.comments.filter((c)=>!towerIds.has(c.towerId));
+    for(const [uid,up] of this.store.uploads.entries()){
+      if(up.projectId===id){
+        this.store.uploads.delete(uid);
+        void this.minio.deleteObject(`${up.projectId}/${up.id}-${up.filename}`);
+      }
+    }
+    this.store.deleteProjectDb(id);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Deleted project ${removed.name}`,
@@ -349,16 +418,19 @@ export class ProjectsService {
       progress:0,
     };
     this.store.towers.push(tower);
+    this.store.persistTower(tower);
     const count=dto.floorCount||4;
     for (let i=1;i<=count;i++){
-      this.store.floors.push({
+      const floor={
         id:randomUUID(),
         towerId:tower.id,
         floorNumber:i,
         completionPercentage:0,
-        status:'NOT_STARTED',
+        status:'NOT_STARTED' as const,
         updatedAt:new Date().toISOString(),
-      });
+      };
+      this.store.floors.push(floor);
+      this.store.persistFloor(floor);
     }
     this.store.recalculateProject(projectId);
     this.store.addActivity({
@@ -382,6 +454,124 @@ export class ProjectsService {
     return {...tower,projectName:project?.name||'',floors};
   }
 
+  updateTower(towerId:string,dto:UpdateTowerDto,actor:AuthUser){
+    this.store.assertWritable(actor);
+    const tower=this.store.towers.find((t)=>t.id===towerId);
+    if(!tower) throw new NotFoundException('Tower not found');
+    if(dto.name!==undefined){
+      tower.name=escapeHtml(dto.name.trim());
+    }
+    this.store.persistTower(tower);
+    this.store.addActivity({
+      actorEmail:actor.email,
+      action:`Renamed tower to ${tower.name}`,
+      towerName:tower.name,
+      floorNumber:null,
+      status:'UPDATED',
+    });
+    this.store.invalidateCache();
+    this.realtime.publish('project.changed',`Tower renamed: ${tower.name}`,{projectId:tower.projectId});
+    return tower;
+  }
+
+  deleteTower(towerId:string,actor:AuthUser){
+    this.store.assertWritable(actor);
+    const idx=this.store.towers.findIndex((t)=>t.id===towerId);
+    if(idx===-1) throw new NotFoundException('Tower not found');
+    const [removed]=this.store.towers.splice(idx,1);
+    this.store.floors=this.store.floors.filter((f)=>f.towerId!==towerId);
+    this.store.comments=this.store.comments.filter((c)=>c.towerId!==towerId);
+    this.store.deleteTowerDb(towerId);
+    this.store.recalculateProject(removed.projectId);
+    this.store.addActivity({
+      actorEmail:actor.email,
+      action:`Deleted tower ${removed.name}`,
+      towerName:removed.name,
+      floorNumber:null,
+      status:'DELETED',
+    });
+    this.realtime.publish('project.changed',`Tower deleted: ${removed.name}`,{projectId:removed.projectId});
+    return {deleted:true,id:towerId,projectId:removed.projectId};
+  }
+
+  addFloor(towerId:string,dto:AddFloorDto,actor:AuthUser){
+    this.store.assertWritable(actor);
+    const tower=this.store.towers.find((t)=>t.id===towerId);
+    if(!tower) throw new NotFoundException('Tower not found');
+    const existing=this.store.floors.filter((f)=>f.towerId===towerId);
+    const nextNum=existing.length?Math.max(...existing.map((f)=>f.floorNumber))+1:1;
+    const floorNumber=dto.floorNumber??nextNum;
+    const pct=Math.max(0,Math.min(100,Math.round(dto.completionPercentage??0)));
+    const floor={
+      id:randomUUID(),
+      towerId,
+      floorNumber,
+      label:dto.label?.trim()?escapeHtml(dto.label.trim()):null,
+      completionPercentage:pct,
+      status:(pct>=100?'COMPLETED':pct>0?'IN_PROGRESS':'NOT_STARTED') as 'NOT_STARTED'|'IN_PROGRESS'|'COMPLETED',
+      updatedAt:new Date().toISOString(),
+    };
+    this.store.floors.push(floor);
+    this.store.persistFloor(floor);
+    this.store.recalculateProject(tower.projectId);
+    this.store.addActivity({
+      actorEmail:actor.email,
+      action:`Added Floor ${floorNumber}${floor.label?` (${floor.label})`:''} to ${tower.name}`,
+      towerName:tower.name,
+      floorNumber,
+      status:'CREATED',
+    });
+    this.realtime.publish('project.changed',`Added Floor ${floorNumber} to ${tower.name}`,{projectId:tower.projectId});
+    return floor;
+  }
+
+  updateFloorDetails(floorId:string,dto:UpdateFloorDto,actor:AuthUser){
+    this.store.assertWritable(actor);
+    const floor=this.store.floors.find((f)=>f.id===floorId);
+    if(!floor) throw new NotFoundException('Floor not found');
+    if(dto.label!==undefined){
+      floor.label=dto.label.trim()?escapeHtml(dto.label.trim()):null;
+    }
+    if(dto.floorNumber!==undefined){
+      floor.floorNumber=dto.floorNumber;
+    }
+    floor.updatedAt=new Date().toISOString();
+    this.store.persistFloor(floor);
+    const tower=this.store.towers.find((t)=>t.id===floor.towerId);
+    if(tower){
+      this.store.addActivity({
+        actorEmail:actor.email,
+        action:`Updated Floor ${floor.floorNumber}${floor.label?` (${floor.label})`:''} on ${tower.name}`,
+        towerName:tower.name,
+        floorNumber:floor.floorNumber,
+        status:'UPDATED',
+      });
+      this.realtime.publish('project.changed',`Updated Floor ${floor.floorNumber} on ${tower.name}`,{projectId:tower.projectId});
+    }
+    return floor;
+  }
+
+  deleteFloor(floorId:string,actor:AuthUser){
+    this.store.assertWritable(actor);
+    const idx=this.store.floors.findIndex((f)=>f.id===floorId);
+    if(idx===-1) throw new NotFoundException('Floor not found');
+    const [removed]=this.store.floors.splice(idx,1);
+    this.store.deleteFloorDb(floorId);
+    const tower=this.store.towers.find((t)=>t.id===removed.towerId);
+    if(tower){
+      this.store.recalculateProject(tower.projectId);
+      this.store.addActivity({
+        actorEmail:actor.email,
+        action:`Deleted Floor ${removed.floorNumber}${removed.label?` (${removed.label})`:''} from ${tower.name}`,
+        towerName:tower.name,
+        floorNumber:removed.floorNumber,
+        status:'DELETED',
+      });
+      this.realtime.publish('project.changed',`Removed Floor ${removed.floorNumber} from ${tower.name}`,{projectId:tower.projectId});
+    }
+    return {deleted:true,id:floorId};
+  }
+
   updateFloorProgress(floorId:string,pctRaw:number,actor:AuthUser){
     this.store.assertWritable(actor);
     if(Number.isNaN(pctRaw)||!Number.isFinite(pctRaw)){
@@ -393,6 +583,7 @@ export class ProjectsService {
     floor.completionPercentage=pct;
     floor.status=pct>=100?'COMPLETED':pct>0?'IN_PROGRESS':'NOT_STARTED';
     floor.updatedAt=new Date().toISOString();
+    this.store.persistFloor(floor);
 
     const tower=this.store.towers.find((t)=>t.id===floor.towerId);
     if(tower){
@@ -449,6 +640,7 @@ export class ProjectsService {
       updatedAt:now,
     };
     this.store.issues.unshift(issue);
+    this.store.persistIssue(issue);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Logged ${issue.severity} snag: ${issue.title}`,
@@ -468,6 +660,7 @@ export class ProjectsService {
     if(dto.status) issue.status=dto.status;
     if(dto.severity) issue.severity=dto.severity;
     issue.updatedAt=new Date().toISOString();
+    this.store.persistIssue(issue);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Updated issue "${issue.title}" -> ${issue.status}`,
@@ -485,6 +678,7 @@ export class ProjectsService {
     const idx=this.store.issues.findIndex((i)=>i.id===issueId);
     if(idx===-1) throw new NotFoundException('Issue not found');
     const [removed]=this.store.issues.splice(idx,1);
+    this.store.deleteIssueDb(issueId);
     this.store.invalidateCache();
     this.realtime.publish('issue.changed',`Issue removed: ${removed.title}`);
     return {deleted:true,id:issueId};
@@ -514,6 +708,7 @@ export class ProjectsService {
       createdAt:new Date().toISOString(),
     };
     this.store.comments.push(comment);
+    this.store.persistComment(comment);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Commented on ${tower.name}${dto.floorNumber?` F${dto.floorNumber}`:''}`,
@@ -674,6 +869,41 @@ export class ProjectsController {
   @ApiOperation({summary:'Get tower detail with floor-by-floor progress'})
   getTower(@Param('towerId') towerId:string){
     return this.svc.getTower(towerId);
+  }
+
+  @Patch('towers/:towerId')
+  @Roles('PM')
+  @ApiOperation({summary:'Rename tower (PM+ required)'})
+  updateTower(@Param('towerId') towerId:string,@Body() dto:UpdateTowerDto,@CurrentUser() user:AuthUser){
+    return this.svc.updateTower(towerId,dto,user);
+  }
+
+  @Delete('towers/:towerId')
+  @Roles('PM')
+  @ApiOperation({summary:'Delete tower and its floors/comments (PM+ required)'})
+  deleteTower(@Param('towerId') towerId:string,@CurrentUser() user:AuthUser){
+    return this.svc.deleteTower(towerId,user);
+  }
+
+  @Post('towers/:towerId/floors')
+  @Roles('PM')
+  @ApiOperation({summary:'Add a floor with optional custom label to a tower (PM+ required)'})
+  addFloor(@Param('towerId') towerId:string,@Body() dto:AddFloorDto,@CurrentUser() user:AuthUser){
+    return this.svc.addFloor(towerId,dto,user);
+  }
+
+  @Patch('floors/:floorId')
+  @Roles('PM')
+  @ApiOperation({summary:'Rename/update floor label or number (PM+ required)'})
+  updateFloorDetails(@Param('floorId') floorId:string,@Body() dto:UpdateFloorDto,@CurrentUser() user:AuthUser){
+    return this.svc.updateFloorDetails(floorId,dto,user);
+  }
+
+  @Delete('floors/:floorId')
+  @Roles('PM')
+  @ApiOperation({summary:'Remove a floor from a tower and recalculate progress (PM+ required)'})
+  deleteFloor(@Param('floorId') floorId:string,@CurrentUser() user:AuthUser){
+    return this.svc.deleteFloor(floorId,user);
   }
 
   @Get('towers/:towerId/comments')

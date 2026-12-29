@@ -18,7 +18,7 @@ export function CreateProjectForm({onSubmit,isLoading=false,onCancel}:CreateProj
     formState:{errors},
   }=useForm<CreateProjectValues>({
     resolver:zodResolver(createProjectSchema),
-    defaultValues:{name:'',location:'',status:'ACTIVE',initialTowers:1},
+    defaultValues:{name:'',location:'',status:'ACTIVE',initialTowers:1,initialFloors:4},
   });
 
   const submit=async (values:CreateProjectValues)=>{
@@ -74,19 +74,35 @@ export function CreateProjectForm({onSubmit,isLoading=false,onCancel}:CreateProj
         </div>
       </div>
 
-      <div>
-        <label htmlFor="proj-towers" className="mb-1 block text-xs font-medium text-slate-300">
-          Initial Towers
-        </label>
-        <input
-          id="proj-towers"
-          type="number"
-          min={0}
-          max={20}
-          {...register('initialTowers')}
-          className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
-        />
-        {errors.initialTowers&&<p className="mt-1 text-xs text-rose-400">{errors.initialTowers.message}</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="proj-towers" className="mb-1 block text-xs font-medium text-slate-300">
+            Initial Towers
+          </label>
+          <input
+            id="proj-towers"
+            type="number"
+            min={0}
+            max={20}
+            {...register('initialTowers')}
+            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
+          />
+          {errors.initialTowers&&<p className="mt-1 text-xs text-rose-400">{errors.initialTowers.message}</p>}
+        </div>
+        <div>
+          <label htmlFor="proj-floors" className="mb-1 block text-xs font-medium text-slate-300">
+            Floors per Tower
+          </label>
+          <input
+            id="proj-floors"
+            type="number"
+            min={1}
+            max={60}
+            {...register('initialFloors')}
+            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
+          />
+          {errors.initialFloors&&<p className="mt-1 text-xs text-rose-400">{errors.initialFloors.message}</p>}
+        </div>
       </div>
 
       <div className="flex items-center justify-end gap-2 pt-2">

@@ -6,6 +6,8 @@ import {PiiSafeLogger} from '../src/common/pii-safe-logger';
 import {ProjectsService,NotificationListener} from '../src/modules/projects.module';
 import {UploadsService} from '../src/modules/uploads.module';
 import {RealtimeService} from '../src/modules/realtime.module';
+import {RedisService} from '../src/modules/redis.service';
+import {MinioService} from '../src/modules/minio.service';
 
 describe('ProjectsService & NotificationListener',()=>{
   let store:StoreService;
@@ -16,7 +18,7 @@ describe('ProjectsService & NotificationListener',()=>{
   beforeEach(async ()=>{
     const mod=await Test.createTestingModule({
       imports:[EventEmitterModule.forRoot()],
-      providers:[StoreService,PiiSafeLogger,RealtimeService,ProjectsService,NotificationListener],
+      providers:[StoreService,RedisService,MinioService,PiiSafeLogger,RealtimeService,ProjectsService,NotificationListener],
     }).compile();
     await mod.init();
     store=mod.get(StoreService);
@@ -87,7 +89,7 @@ describe('UploadsService',()=>{
   beforeEach(async ()=>{
     const mod=await Test.createTestingModule({
       imports:[EventEmitterModule.forRoot()],
-      providers:[StoreService,PiiSafeLogger,RealtimeService,UploadsService,NotificationListener],
+      providers:[StoreService,RedisService,MinioService,PiiSafeLogger,RealtimeService,UploadsService,NotificationListener],
     }).compile();
     await mod.init();
     store=mod.get(StoreService);
@@ -112,19 +114,19 @@ describe('UploadsService',()=>{
     });
     expect(init.filename).toBe('slab-pour.jpg');
 
-    expect(()=>uploads.uploadChunk(pid,init.id,'500',500,se)).toThrow(BadRequestException);
-    const p1=uploads.uploadChunk(pid,init.id,'0',400,se);
+    await expect(uploads.uploadChunk(pid,init.id,'500',500,se)).rejects.toThrow(BadRequestException);
+    const p1=await uploads.uploadChunk(pid,init.id,'0',400,se);
     expect(p1.offset).toBe(400);
     expect(p1.status).toBe('uploading');
 
-    const p2=uploads.uploadChunk(pid,init.id,'400',600,se);
+    const p2=await uploads.uploadChunk(pid,init.id,'400',600,se);
     expect(p2.offset).toBe(1000);
     expect(p2.status).toBe('processing');
 
     await new Promise((r)=>setTimeout(r,30));
     const done=uploads.getUpload(init.id);
     expect(done.status).toBe('processed');
-    expect(done.thumbnailUrl).toContain('.thumb.png');
+    expect(done.thumbnailUrl).toBe(`/uploads/${init.id}/file`);
     expect(uploads.listProjectEvidence(pid)).toHaveLength(1);
     expect(()=>uploads.getUpload('missing')).toThrow(NotFoundException);
   });

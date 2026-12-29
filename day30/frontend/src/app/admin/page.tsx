@@ -39,6 +39,8 @@ interface SystemHealth {
   memoryRssMb:number;
   dashboardCacheWarm:boolean;
   sseSubscribers:number;
+  infrastructure?:{persistence:string;queue:string;storage:string};
+  queueStats?:{pendingJobs:number;processedJobs:number};
   counts:Record<string,number>;
   timestamp:string;
 }
@@ -477,6 +479,31 @@ export default function AdminPage(){
                 <p className="mt-1 text-xl font-bold text-purple-400">{systemQuery.data.sseSubscribers}</p>
               </Card>
             </div>
+            {systemQuery.data.infrastructure&&(
+              <Card>
+                <h2 className="mb-3 text-sm font-semibold text-white">Connected Infrastructure</h2>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <Badge
+                    label={`DB: ${systemQuery.data.infrastructure.persistence}`}
+                    tone={systemQuery.data.infrastructure.persistence==='postgresql'?'emerald':'amber'}
+                  />
+                  <Badge
+                    label={`Queue: ${systemQuery.data.infrastructure.queue}`}
+                    tone={systemQuery.data.infrastructure.queue==='redis'?'emerald':'amber'}
+                  />
+                  <Badge
+                    label={`Storage: ${systemQuery.data.infrastructure.storage}`}
+                    tone={systemQuery.data.infrastructure.storage==='minio'?'emerald':'amber'}
+                  />
+                  {systemQuery.data.queueStats&&(
+                    <Badge
+                      label={`Jobs: ${systemQuery.data.queueStats.pendingJobs} pending / ${systemQuery.data.queueStats.processedJobs} done`}
+                      tone="sky"
+                    />
+                  )}
+                </div>
+              </Card>
+            )}
             <Card>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-white">Entity Telemetry</h2>

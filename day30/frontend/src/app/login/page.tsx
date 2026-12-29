@@ -16,6 +16,8 @@ interface AuthResponse {
 }
 
 interface PublicConfig {
+  needsSetup?:boolean;
+  demoMode?:boolean;
   maintenanceMode:boolean;
   maintenanceMessage:string;
   allowSelfRegistration:boolean;
@@ -76,6 +78,22 @@ export default function LoginPage(){
     }
   };
 
+  const onSetup=async (values:RegisterFormValues)=>{
+    setServerError('');
+    try{
+      const data=await apiRequest<AuthResponse>('/auth/setup',{
+        method:'POST',
+        body:{name:values.name,email:values.email,password:values.password},
+        skipAuthRetry:true,
+      });
+      setSession(data.user,data.accessToken,data.refreshToken);
+      toast.success('Super Admin account created');
+      router.push('/admin');
+    }catch(e){
+      setServerError(e instanceof ApiError?e.message:'Setup failed');
+    }
+  };
+
   const fillDemo=(email:string)=>{
     setMode('login');
     setServerError('');
@@ -83,6 +101,8 @@ export default function LoginPage(){
     loginForm.setValue('password','Password123!');
   };
 
+  const needsSetup=Boolean(pubCfg?.needsSetup);
+  const showDemoButtons=Boolean(pubCfg?.demoMode)&&!needsSetup;
   const regEnabled=pubCfg?pubCfg.allowSelfRegistration:true;
 
   return (
@@ -153,28 +173,36 @@ export default function LoginPage(){
         <Card>
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold text-white">{mode==='login'?'Sign in to workspace':'Create engineer account'}</h2>
-              <p className="text-xs text-slate-400">Verified against server JWT & RBAC policy</p>
+              <h2 className="text-lg font-bold text-white">
+                {needsSetup?'Initial Super Admin Setup':mode==='login'?'Sign in to workspace':'Create engineer account'}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {needsSetup
+                  ?'No accounts exist yet — create your first Super Admin saved directly to PostgreSQL.'
+                  :'Verified against server JWT & RBAC policy'}
+              </p>
             </div>
           </div>
 
-          <div className="mb-5 grid grid-cols-2 rounded-lg border border-white/10 bg-slate-950 p-1">
-            <button
-              type="button"
-              onClick={()=>{setMode('login');setServerError('');}}
-              className={`rounded-md py-1.5 text-sm font-medium transition ${mode==='login'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-400 hover:text-white'}`}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              disabled={!regEnabled}
-              onClick={()=>{setMode('register');setServerError('');}}
-              className={`rounded-md py-1.5 text-sm font-medium transition disabled:opacity-40 ${mode==='register'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-400 hover:text-white'}`}
-            >
-              Register
-            </button>
-          </div>
+          {!needsSetup&&(
+            <div className="mb-5 grid grid-cols-2 rounded-lg border border-white/10 bg-slate-950 p-1">
+              <button
+                type="button"
+                onClick={()=>{setMode('login');setServerError('');}}
+                className={`rounded-md py-1.5 text-sm font-medium transition ${mode==='login'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-400 hover:text-white'}`}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                disabled={!regEnabled}
+                onClick={()=>{setMode('register');setServerError('');}}
+                className={`rounded-md py-1.5 text-sm font-medium transition disabled:opacity-40 ${mode==='register'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-400 hover:text-white'}`}
+              >
+                Register
+              </button>
+            </div>
+          )}
 
           {serverError&&(
             <div role="alert" className="mb-4 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
@@ -182,7 +210,28 @@ export default function LoginPage(){
             </div>
           )}
 
-          {mode==='login'?(
+          {needsSetup?(
+            <form onSubmit={regForm.handleSubmit(onSetup)} className="space-y-4" noValidate>
+              <div>
+                <label htmlFor="setup-name" className="mb-1 block text-xs text-slate-300">Super Admin Full Name</label>
+                <input id="setup-name" type="text" {...regForm.register('name')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-purple-400" />
+                {regForm.formState.errors.name&&<p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.name.message}</p>}
+              </div>
+              <div>
+                <label htmlFor="setup-email" className="mb-1 block text-xs text-slate-300">Work Email</label>
+                <input id="setup-email" type="email" {...regForm.register('email')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-purple-400" />
+                {regForm.formState.errors.email&&<p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.email.message}</p>}
+              </div>
+              <div>
+                <label htmlFor="setup-password" className="mb-1 block text-xs text-slate-300">Password (8+ characters)</label>
+                <input id="setup-password" type="password" {...regForm.register('password')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-purple-400" />
+                {regForm.formState.errors.password&&<p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.password.message}</p>}
+              </div>
+              <button type="submit" disabled={regForm.formState.isSubmitting} className="w-full rounded-lg bg-purple-500 py-2.5 text-sm font-bold text-white hover:bg-purple-400 disabled:opacity-50">
+                {regForm.formState.isSubmitting?'Creating Super Admin...':'Create Super Admin & Enter'}
+              </button>
+            </form>
+          ):mode==='login'?(
             <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4" noValidate>
               <div>
                 <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-slate-300">Work Email</label>
@@ -250,38 +299,40 @@ export default function LoginPage(){
             </form>
           )}
 
-          <div className="mt-6 border-t border-white/10 pt-4">
-            <p className="mb-2.5 font-mono text-[10px] uppercase tracking-widest text-slate-500">1-Click Role Fill</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={()=>fillDemo('sa@example.com')}
-                className="rounded-lg border border-purple-500/40 bg-purple-950/25 px-3 py-2 text-left transition hover:border-purple-400"
-              >
-                <p className="text-xs font-semibold text-purple-200">Super Admin</p>
-                <p className="font-mono text-[10px] text-purple-300/70">SA • Full</p>
-              </button>
-              <button
-                type="button"
-                onClick={()=>fillDemo('pm@example.com')}
-                className="rounded-lg border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-left transition hover:border-amber-400"
-              >
-                <p className="text-xs font-semibold text-amber-200">PM (Alex)</p>
-                <p className="font-mono text-[10px] text-amber-300/70">PM • Manage</p>
-              </button>
-              <button
-                type="button"
-                onClick={()=>fillDemo('se@example.com')}
-                className="rounded-lg border border-teal-500/40 bg-teal-950/25 px-3 py-2 text-left transition hover:border-teal-400"
-              >
-                <p className="text-xs font-semibold text-teal-200">SE (Priya)</p>
-                <p className="font-mono text-[10px] text-teal-300/70">SE • Field</p>
-              </button>
+          {showDemoButtons&&(
+            <div className="mt-6 border-t border-white/10 pt-4">
+              <p className="mb-2.5 font-mono text-[10px] uppercase tracking-widest text-slate-500">Local Demo Mode — Quick Fill</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={()=>fillDemo('sa@example.com')}
+                  className="rounded-lg border border-purple-500/40 bg-purple-950/25 px-3 py-2 text-left transition hover:border-purple-400"
+                >
+                  <p className="text-xs font-semibold text-purple-200">Super Admin</p>
+                  <p className="font-mono text-[10px] text-purple-300/70">SA • Full</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={()=>fillDemo('pm@example.com')}
+                  className="rounded-lg border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-left transition hover:border-amber-400"
+                >
+                  <p className="text-xs font-semibold text-amber-200">PM (Alex)</p>
+                  <p className="font-mono text-[10px] text-amber-300/70">PM • Manage</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={()=>fillDemo('se@example.com')}
+                  className="rounded-lg border border-teal-500/40 bg-teal-950/25 px-3 py-2 text-left transition hover:border-teal-400"
+                >
+                  <p className="text-xs font-semibold text-teal-200">SE (Priya)</p>
+                  <p className="font-mono text-[10px] text-teal-300/70">SE • Field</p>
+                </button>
+              </div>
             </div>
-            {!regEnabled&&(
-              <p className="mt-2 text-[11px] text-amber-300">Self-registration is currently disabled by Super Admin.</p>
-            )}
-          </div>
+          )}
+          {!needsSetup&&!regEnabled&&(
+            <p className="mt-4 text-center text-[11px] text-amber-300">Self-registration is currently disabled by Super Admin.</p>
+          )}
         </Card>
       </section>
     </main>

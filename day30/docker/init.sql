@@ -1,12 +1,13 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TABLE IF NOT EXISTS users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
   name VARCHAR(120) NOT NULL,
   email VARCHAR(150) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'SE',
   active BOOLEAN NOT NULL DEFAULT TRUE,
+  active_refresh_jti TEXT,
   last_login_at TIMESTAMPTZ,
   failed_logins INT NOT NULL DEFAULT 0,
   locked_until TIMESTAMPTZ,
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS floors (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tower_id UUID NOT NULL REFERENCES towers(id) ON DELETE CASCADE,
   floor_number INT NOT NULL,
+  label VARCHAR(80),
   completion_percentage INT NOT NULL DEFAULT 0 CHECK (completion_percentage BETWEEN 0 AND 100),
   status VARCHAR(20) NOT NULL DEFAULT 'NOT_STARTED',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -81,7 +83,9 @@ CREATE TABLE IF NOT EXISTS evidence_uploads (
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   filename VARCHAR(180) NOT NULL,
   mime_type VARCHAR(80) NOT NULL,
+  kind VARCHAR(20) NOT NULL DEFAULT 'evidence',
   total_size INT NOT NULL,
+  upload_offset INT NOT NULL DEFAULT 0,
   status VARCHAR(20) NOT NULL DEFAULT 'uploading',
   storage_url TEXT NOT NULL,
   thumbnail_url TEXT,

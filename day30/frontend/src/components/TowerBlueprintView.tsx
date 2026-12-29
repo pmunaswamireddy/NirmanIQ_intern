@@ -4,6 +4,7 @@ import React from 'react';
 interface FloorNode {
   id:string;
   floorNumber:number;
+  label?:string|null;
   completionPercentage:number;
   status:'NOT_STARTED'|'IN_PROGRESS'|'COMPLETED';
 }
@@ -58,9 +59,11 @@ export function TowerBlueprintView({towerName,floors,selectedFloorId,onSelect}:T
                 className={`absolute inset-y-0 left-0 border-r transition-all duration-300 ${fillColor(f.completionPercentage)}`}
                 style={{width:`${Math.max(0,Math.min(100,f.completionPercentage))}%`}}
               />
-              <div className="relative flex h-full items-center justify-between px-3 text-xs font-medium">
-                <span className="bt-floor-label font-mono font-semibold text-white drop-shadow">F{String(f.floorNumber).padStart(2,'0')}</span>
-                <span className="bt-floor-label tabular-nums font-mono font-bold text-white drop-shadow">{f.completionPercentage}%</span>
+              <div className="relative flex h-full items-center justify-between gap-2 px-3 text-xs font-medium">
+                <span className="bt-floor-label truncate font-mono font-semibold text-white drop-shadow">
+                  F{String(f.floorNumber).padStart(2,'0')}{f.label?` · ${f.label}`:''}
+                </span>
+                <span className="bt-floor-label shrink-0 tabular-nums font-mono font-bold text-white drop-shadow">{f.completionPercentage}%</span>
               </div>
             </button>
           );

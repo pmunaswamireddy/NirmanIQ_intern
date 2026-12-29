@@ -135,3 +135,24 @@ export async function apiDownloadCsv(path:string,filename:string):Promise<void>{
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function apiDownloadFile(path:string,filename:string):Promise<void>{
+  const token=useAuthStore.getState().accessToken;
+  const res=await fetch(`${API_URL}${path}`,{
+    method:'GET',
+    headers:token?{Authorization:`Bearer ${token}`}:{},
+  });
+  if(!res.ok){
+    toast.error(`Download failed (${res.status})`);
+    throw new ApiError(res.status,'Download failed');
+  }
+  const blob=await res.blob();
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

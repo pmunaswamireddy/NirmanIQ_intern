@@ -67,6 +67,25 @@ export class ChangePasswordDto {
   newPassword!:string;
 }
 
+export class SetupAdminDto {
+  @ApiProperty({example:'Jordan Admin'})
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  name!:string;
+
+  @ApiProperty({example:'admin@company.com'})
+  @IsEmail()
+  @MaxLength(120)
+  email!:string;
+
+  @ApiProperty({example:'StrongAdminPass1!'})
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  password!:string;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -82,6 +101,7 @@ export class AuthService {
   private issueTokens(user:UserRecord){
     const jti=randomUUID();
     user.activeRefreshJti=jti;
+    this.store.persistUser(user);
     const accessToken=this.jwtService.sign(
       {sub:user.id,name:user.name,email:user.email,role:user.role,type:'access'},
       {expiresIn:'1h'},
@@ -95,11 +115,45 @@ export class AuthService {
 
   getPublicConfig(){
     return {
+      needsSetup:this.store.users.length===0,
+      demoMode:this.store.users.some((u)=>u.email==='sa@example.com')&&process.env.HIDE_DEMO_BUTTONS!=='true',
       maintenanceMode:this.store.settings.maintenanceMode,
       maintenanceMessage:this.store.settings.maintenanceMessage,
       allowSelfRegistration:this.store.settings.allowSelfRegistration,
       maxUploadMb:this.store.settings.maxUploadMb,
     };
+  }
+
+  async setupFirstAdmin(dto:SetupAdminDto){
+    if(this.store.users.length>0){
+      throw new ForbiddenException('Initial Super Admin setup has already been completed');
+    }
+    const email=dto.email.trim().toLowerCase();
+    const passwordHash=await bcrypt.hash(dto.password,10);
+    const user:UserRecord={
+      id:randomUUID(),
+      name:dto.name.trim(),
+      email,
+      passwordHash,
+      role:'SA',
+      active:true,
+      activeRefreshJti:null,
+      lastLoginAt:new Date().toISOString(),
+      failedLogins:0,
+      lockedUntil:null,
+      createdAt:new Date().toISOString(),
+    };
+    this.store.users.push(user);
+    this.store.persistUser(user);
+    this.store.addActivity({
+      actorEmail:email,
+      action:'Completed first-time Super Admin setup',
+      towerName:null,
+      floorNumber:null,
+      status:'SETUP_COMPLETE',
+    });
+    this.logger.log(`First-time Super Admin created: ${email}`,'AuthService');
+    return this.issueTokens(user);
   }
 
   async register(dto:RegisterDto){
@@ -130,6 +184,7 @@ export class AuthService {
       createdAt:new Date().toISOString(),
     };
     this.store.users.push(user);
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:email,
       action:`Registered new ${role} account`,
@@ -160,6 +215,7 @@ export class AuthService {
       // Lockout window expired; reset counter cleanly
       user.lockedUntil=null;
       user.failedLogins=0;
+      this.store.persistUser(user);
     }
     const ok=await bcrypt.compare(dto.password,user.passwordHash);
     if(!ok){
@@ -175,11 +231,13 @@ export class AuthService {
           status:'LOCKED',
         });
       }
+      this.store.persistUser(user);
       throw new UnauthorizedException('Invalid email or password');
     }
     user.failedLogins=0;
     user.lockedUntil=null;
     user.lastLoginAt=new Date().toISOString();
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:email,
       action:`Signed in (${user.role})`,
@@ -207,11 +265,13 @@ export class AuthService {
     }
     if(!user.active){
       user.activeRefreshJti=null;
+      this.store.persistUser(user);
       throw new ForbiddenException('Account has been suspended by an administrator');
     }
     // Reuse detection: if an old jti is replayed, revoke active session immediately
     if(user.activeRefreshJti!==payload.jti){
       user.activeRefreshJti=null;
+      this.store.persistUser(user);
       this.logger.warn(`Refresh token reuse detected for ${user.email}`,'AuthService');
       throw new UnauthorizedException('Refresh token reuse detected; please login again');
     }
@@ -227,6 +287,7 @@ export class AuthService {
       throw new BadRequestException('New password must be different from current password');
     }
     user.passwordHash=await bcrypt.hash(dto.newPassword,10);
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:user.email,
       action:'Changed own account password',
@@ -239,7 +300,10 @@ export class AuthService {
 
   logout(userId:string){
     const user=this.store.users.find((u)=>u.id===userId);
-    if(user) user.activeRefreshJti=null;
+    if(user){
+      user.activeRefreshJti=null;
+      this.store.persistUser(user);
+    }
     return {loggedOut:true};
   }
 
@@ -257,9 +321,17 @@ export class AuthController {
 
   @Public()
   @Get('public-config')
-  @ApiOperation({summary:'Public maintenance and registration flags for login screen'})
+  @ApiOperation({summary:'Public setup, demo-mode, maintenance, and registration flags for login screen'})
   publicConfig(){
     return this.auth.getPublicConfig();
+  }
+
+  @Public()
+  @Throttle({default:{limit:5,ttl:60000}})
+  @Post('setup')
+  @ApiOperation({summary:'One-time first Super Admin setup (only allowed when database has 0 users)'})
+  setup(@Body() dto:SetupAdminDto){
+    return this.auth.setupFirstAdmin(dto);
   }
 
   @Public()

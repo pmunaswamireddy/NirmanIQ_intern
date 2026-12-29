@@ -10,6 +10,8 @@ import {Type} from 'class-transformer';
 import {randomUUID} from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import {StoreService,UserRecord,PlatformSettings} from './store.service';
+import {RedisService} from './redis.service';
+import {MinioService} from './minio.service';
 import {RealtimeService} from './realtime.module';
 import {Roles,CurrentUser,AuthUser,RoleCode} from '../common/security';
 import {escapeHtml,escapeCsvCell} from '../common/http-infra';
@@ -118,6 +120,8 @@ export interface SafeUserView {
 export class AdminService {
   constructor(
     private readonly store:StoreService,
+    private readonly redis:RedisService,
+    private readonly minio:MinioService,
     private readonly realtime:RealtimeService,
   ) {}
 
@@ -176,6 +180,7 @@ export class AdminService {
       createdAt:new Date().toISOString(),
     };
     this.store.users.push(user);
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Provisioned user ${email} as ${dto.role}`,
@@ -198,6 +203,7 @@ export class AdminService {
     }
     const prev=user.role;
     user.role=role;
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Changed role for ${user.email}: ${prev} -> ${role}`,
@@ -230,6 +236,7 @@ export class AdminService {
         reason:'Your account was suspended by Super Admin.',
       });
     }
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`${active?'Activated':'Suspended'} account ${user.email}`,
@@ -248,6 +255,7 @@ export class AdminService {
     user.activeRefreshJti=null;
     user.failedLogins=0;
     user.lockedUntil=null;
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Reset password and revoked sessions for ${user.email}`,
@@ -268,6 +276,7 @@ export class AdminService {
     if(!user) throw new NotFoundException('User not found');
     user.failedLogins=0;
     user.lockedUntil=null;
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Unlocked account ${user.email}`,
@@ -282,6 +291,7 @@ export class AdminService {
     const user=this.store.users.find((u)=>u.id===id);
     if(!user) throw new NotFoundException('User not found');
     user.activeRefreshJti=null;
+    this.store.persistUser(user);
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Revoked active sessions for ${user.email}`,
@@ -311,6 +321,7 @@ export class AdminService {
       this.store.settings.defaultRiskThreshold=dto.defaultRiskThreshold;
       this.store.recalculateAllProjects();
     }
+    this.store.persistSettings();
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Updated platform settings (maintenance=${this.store.settings.maintenanceMode})`,
@@ -331,8 +342,11 @@ export class AdminService {
     return {activeCount:active.length,sessions:active};
   }
 
-  getSystemHealth(){
+  async getSystemHealth(){
     const mem=process.memoryUsage();
+    const [pendingJobs,processedRaw]=this.redis.isConnected()
+      ?await Promise.all([this.redis.llen('queue:file-processing'),this.redis.get('jobs:processed')])
+      :[0,null];
     return {
       nodeVersion:process.version,
       uptimeSeconds:Math.round(process.uptime()),
@@ -340,6 +354,15 @@ export class AdminService {
       memoryRssMb:Math.round((mem.rss/1024/1024)*10)/10,
       dashboardCacheWarm:this.store.hasValidCache(),
       sseSubscribers:this.realtime.getSubscriberCount(),
+      infrastructure:{
+        persistence:this.store.isDbConnected()?'postgresql':'in-memory',
+        queue:this.redis.isConnected()?'redis':'in-memory',
+        storage:this.minio.isConnected()?'minio':'in-memory',
+      },
+      queueStats:{
+        pendingJobs,
+        processedJobs:processedRaw?parseInt(processedRaw,10)||0:0,
+      },
       counts:{
         users:this.store.users.length,
         activeUsers:this.store.users.filter((u)=>u.active).length,

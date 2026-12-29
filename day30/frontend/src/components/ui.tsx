@@ -1,5 +1,5 @@
 'use client';
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
 import {useQueryClient} from '@tanstack/react-query';
@@ -65,7 +65,34 @@ export function Navbar(){
 
   const [menuOpen,setMenuOpen]=useState(false);
   const [notifOpen,setNotifOpen]=useState(false);
+  const notifRef=useRef<HTMLDivElement>(null);
   const unread=notifications.filter((n)=>!n.read).length;
+
+  // Close notification popover on outside click, Escape, or route change
+  useEffect(()=>{
+    if(!notifOpen) return;
+    const onPointer=(e:MouseEvent|TouchEvent)=>{
+      if(notifRef.current&&!notifRef.current.contains(e.target as Node)){
+        setNotifOpen(false);
+      }
+    };
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.key==='Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown',onPointer);
+    document.addEventListener('touchstart',onPointer);
+    window.addEventListener('keydown',onKey);
+    return ()=>{
+      document.removeEventListener('mousedown',onPointer);
+      document.removeEventListener('touchstart',onPointer);
+      window.removeEventListener('keydown',onKey);
+    };
+  },[notifOpen]);
+
+  useEffect(()=>{
+    setNotifOpen(false);
+    setMenuOpen(false);
+  },[pathname]);
 
   const links=[
     {href:'/dashboard',label:'Dashboard'},
@@ -164,10 +191,11 @@ export function Navbar(){
                 )}
               </button>
 
-              <div className="relative">
+              <div ref={notifRef} className="relative">
                 <button
                   type="button"
                   aria-label="Notifications"
+                  aria-expanded={notifOpen}
                   title="Live notifications"
                   onClick={()=>{setNotifOpen((v)=>!v);if(!notifOpen) markAllRead();}}
                   className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-200 transition hover:bg-slate-800"
@@ -186,7 +214,10 @@ export function Navbar(){
                   <div className="absolute right-0 mt-2 w-72 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
                     <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-xs">
                       <span className="font-semibold text-white">Live Notifications</span>
-                      <button type="button" onClick={clearNotifications} className="text-slate-400 hover:text-white">Clear</button>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={clearNotifications} className="text-slate-400 hover:text-white">Clear</button>
+                        <button type="button" aria-label="Close notifications" onClick={()=>setNotifOpen(false)} className="text-slate-400 hover:text-white">×</button>
+                      </div>
                     </div>
                     <ul className="max-h-64 overflow-y-auto divide-y divide-slate-800">
                       {notifications.length===0?(

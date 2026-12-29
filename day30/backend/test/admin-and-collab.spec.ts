@@ -48,7 +48,12 @@ describe('Super Admin, SSE, Issues, Comments & Lockout',()=>{
     expect(escapeCsvCell('Normal Site')).toBe('Normal Site');
   });
 
-  it('blocks PM and SE from /admin/* with 403',async ()=>{
+  it('blocks PM and SE from /admin/* with 403 and locks /auth/setup once initialized',async ()=>{
+    await request(app.getHttpServer())
+      .post('/auth/setup')
+      .send({name:'Attacker',email:'evil@example.com',password:'StrongPass1!'})
+      .expect(403);
+
     await request(app.getHttpServer())
       .get('/admin/users')
       .set('Authorization',`Bearer ${pmToken}`)
@@ -267,5 +272,81 @@ describe('Super Admin, SSE, Issues, Comments & Lockout',()=>{
       .set('Authorization',`Bearer ${pmToken}`)
       .expect(200);
     expect(projCsv.text).toContain('Skyline Heights');
+  });
+
+  it('supports custom initialFloors, renaming/deleting towers, and adding/renaming/removing floors (PM+ only)',async ()=>{
+    const proj=await request(app.getHttpServer())
+      .post('/projects')
+      .set('Authorization',`Bearer ${pmToken}`)
+      .send({name:'Custom Floors Site',location:'Kochi',initialTowers:1,initialFloors:2})
+      .expect(201);
+    const pid=proj.body.data.id;
+
+    const detail=await request(app.getHttpServer())
+      .get(`/projects/${pid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .expect(200);
+    const tid=detail.body.data.towers[0].id;
+    expect(detail.body.data.towers[0].floorCount).toBe(2);
+
+    // SE is blocked from renaming/deleting towers or managing floors
+    await request(app.getHttpServer())
+      .patch(`/towers/${tid}`)
+      .set('Authorization',`Bearer ${seToken}`)
+      .send({name:'Hack Tower'})
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(`/towers/${tid}/floors`)
+      .set('Authorization',`Bearer ${seToken}`)
+      .send({label:'Penthouse'})
+      .expect(403);
+
+    // PM renames tower
+    const renamed=await request(app.getHttpServer())
+      .patch(`/towers/${tid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .send({name:'North Wing'})
+      .expect(200);
+    expect(renamed.body.data.name).toBe('North Wing');
+
+    // PM adds labeled floor, edits label, removes it
+    const added=await request(app.getHttpServer())
+      .post(`/towers/${tid}/floors`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .send({label:'Penthouse',completionPercentage:100})
+      .expect(201);
+    const fid=added.body.data.id;
+    expect(added.body.data.floorNumber).toBe(3);
+    expect(added.body.data.label).toBe('Penthouse');
+
+    const edited=await request(app.getHttpServer())
+      .patch(`/floors/${fid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .send({label:'Sky Terrace'})
+      .expect(200);
+    expect(edited.body.data.label).toBe('Sky Terrace');
+
+    await request(app.getHttpServer())
+      .delete(`/floors/${fid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .expect(200);
+
+    const afterFloorDel=await request(app.getHttpServer())
+      .get(`/towers/${tid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .expect(200);
+    expect(afterFloorDel.body.data.floors).toHaveLength(2);
+
+    // PM deletes tower
+    await request(app.getHttpServer())
+      .delete(`/towers/${tid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .expect(200);
+
+    const afterTowerDel=await request(app.getHttpServer())
+      .get(`/projects/${pid}`)
+      .set('Authorization',`Bearer ${pmToken}`)
+      .expect(200);
+    expect(afterTowerDel.body.data.towers).toHaveLength(0);
   });
 });

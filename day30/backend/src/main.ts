@@ -3,6 +3,7 @@ import {INestApplication,ValidationPipe} from '@nestjs/common';
 import {NestFactory} from '@nestjs/core';
 import {DocumentBuilder,SwaggerModule} from '@nestjs/swagger';
 import helmet from 'helmet';
+import {json} from 'express';
 import {AppModule} from './app.module';
 import {PiiSafeLogger} from './common/pii-safe-logger';
 import {
@@ -14,6 +15,8 @@ import {
 export function configureApp(app:INestApplication){
   const logger=app.get(PiiSafeLogger);
   app.useLogger(logger);
+  // Allow real base64 file upload chunks (up to 5 MB per request)
+  app.use(json({limit:'5mb'}));
 
   app.use(helmet({
     contentSecurityPolicy:{

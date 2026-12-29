@@ -1,6 +1,6 @@
 import {describe,it,expect,beforeEach,vi} from 'vitest';
 import {safeGetJson,safeSetJson,createValidatedStorage} from '@/lib/safe-storage';
-import {authStorageSchema} from '@/lib/schemas';
+import {authStorageSchema,uiStorageSchema} from '@/lib/schemas';
 
 describe('safe-storage tamper protection',()=>{
   beforeEach(()=>{
@@ -48,5 +48,23 @@ describe('safe-storage tamper protection',()=>{
     });
     expect(safeSetJson('any',{ok:true})).toBe(false);
     spy.mockRestore();
+  });
+
+  it('rejects oversized lastSearch and token payloads in localStorage',()=>{
+    const uiStore=createValidatedStorage(uiStorageSchema);
+    window.localStorage.setItem('buildtrack_d30_ui',JSON.stringify({
+      state:{compactMode:false,lastSearch:'x'.repeat(500),theme:'dark'},
+    }));
+    expect(uiStore.getItem('buildtrack_d30_ui')).toBeNull();
+
+    const authStore=createValidatedStorage(authStorageSchema);
+    window.localStorage.setItem('buildtrack_d30_auth',JSON.stringify({
+      state:{
+        user:{id:'u1',name:'Alex',email:'pm@example.com',role:'PM'},
+        accessToken:'a'.repeat(3000),
+        refreshToken:null,
+      },
+    }));
+    expect(authStore.getItem('buildtrack_d30_auth')).toBeNull();
   });
 });

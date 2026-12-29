@@ -6,9 +6,9 @@ export type RoleCode=z.infer<typeof roleSchema>;
 export const ALL_ROLES:RoleCode[]=['SA','TA','PD','CXO','PM','PE','SE'];
 
 export const authUserSchema=z.object({
-  id:z.string().min(1),
-  name:z.string().min(1),
-  email:z.string().email(),
+  id:z.string().min(1).max(120),
+  name:z.string().min(1).max(120),
+  email:z.string().email().max(150),
   role:roleSchema,
 });
 export type AuthUser=z.infer<typeof authUserSchema>;
@@ -52,6 +52,7 @@ export const createProjectSchema=z.object({
   location:z.string().trim().min(2,'Location must be at least 2 characters').max(100),
   status:z.enum(['PLANNING','ACTIVE','COMPLETED','ON_HOLD']),
   initialTowers:z.coerce.number().int().min(0).max(20),
+  initialFloors:z.coerce.number().int().min(1).max(60),
 });
 export type CreateProjectValues=z.infer<typeof createProjectSchema>;
 
