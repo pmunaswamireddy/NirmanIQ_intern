@@ -59,8 +59,8 @@ export function TowerBlueprintView({towerName,floors,selectedFloorId,onSelect}:T
                 style={{width:`${Math.max(0,Math.min(100,f.completionPercentage))}%`}}
               />
               <div className="relative flex h-full items-center justify-between px-3 text-xs font-medium">
-                <span className="font-mono text-white drop-shadow">F{String(f.floorNumber).padStart(2,'0')}</span>
-                <span className="tabular-nums font-mono font-bold text-white drop-shadow">{f.completionPercentage}%</span>
+                <span className="bt-floor-label font-mono font-semibold text-white drop-shadow">F{String(f.floorNumber).padStart(2,'0')}</span>
+                <span className="bt-floor-label tabular-nums font-mono font-bold text-white drop-shadow">{f.completionPercentage}%</span>
               </div>
             </button>
           );

@@ -26,6 +26,8 @@ export function configureApp(app:INestApplication){
         frameAncestors:["'none'"],
       },
     },
+    frameguard:{action:'deny'},
+    referrerPolicy:{policy:'no-referrer'},
     crossOriginEmbedderPolicy:false,
   }));
 

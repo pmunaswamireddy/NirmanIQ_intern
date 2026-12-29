@@ -2,6 +2,7 @@
 import React,{useState} from 'react';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
+import {useQueryClient} from '@tanstack/react-query';
 import {useAuthStore} from '@/stores/auth.store';
 import {useUiStore} from '@/stores/ui.store';
 import {apiRequest} from '@/lib/api-client';
@@ -49,6 +50,7 @@ export function EmptyState({title,description,action}:{title:string;description:
 export function Navbar(){
   const pathname=usePathname();
   const router=useRouter();
+  const qc=useQueryClient();
   const user=useAuthStore((s)=>s.user);
   const logout=useAuthStore((s)=>s.logout);
   const isSuperAdmin=hasMinRole(user,'SA');
@@ -81,6 +83,8 @@ export function Navbar(){
       // clear local session regardless of network failure
     }
     logout();
+    qc.clear();
+    clearNotifications();
     toast.success('Signed out safely');
     router.push('/login');
   };

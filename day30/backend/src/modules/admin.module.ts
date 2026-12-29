@@ -205,6 +205,10 @@ export class AdminService {
       floorNumber:null,
       status:'ROLE_CHANGED',
     });
+    this.realtime.publish('role.changed',`Your role was updated to ${role} by Super Admin`,{
+      targetUserId:user.id,
+      newRole:role,
+    });
     this.realtime.publish('user.updated',`Role updated for ${user.email} (${role})`);
     return this.toSafe(user);
   }
@@ -221,6 +225,10 @@ export class AdminService {
     user.active=active;
     if(!active){
       user.activeRefreshJti=null;
+      this.realtime.publish('session.revoked','Your account was suspended by Super Admin.',{
+        targetUserId:user.id,
+        reason:'Your account was suspended by Super Admin.',
+      });
     }
     this.store.addActivity({
       actorEmail:actor.email,
@@ -247,6 +255,11 @@ export class AdminService {
       floorNumber:null,
       status:'PASSWORD_RESET',
     });
+    this.realtime.publish('session.revoked','Your password was reset by Super Admin. Please sign in again.',{
+      targetUserId:user.id,
+      reason:'Your password was reset by Super Admin. Please sign in again.',
+    });
+    this.realtime.publish('user.updated',`Password reset for ${user.email}`);
     return {reset:true,user:this.toSafe(user)};
   }
 
@@ -276,6 +289,11 @@ export class AdminService {
       floorNumber:null,
       status:'SESSION_REVOKED',
     });
+    this.realtime.publish('session.revoked','You were signed out remotely by Super Admin.',{
+      targetUserId:user.id,
+      reason:'You were signed out remotely by Super Admin.',
+    });
+    this.realtime.publish('user.updated',`Sessions revoked for ${user.email}`);
     return this.toSafe(user);
   }
 

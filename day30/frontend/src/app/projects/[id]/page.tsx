@@ -99,12 +99,15 @@ export default function ProjectDetailPage(){
         headers:{'Upload-Offset':'0'},
         body:{chunkSize:half},
       });
-      setUploadPct(55);
-      await apiRequest(`/projects/${projectId}/evidence/upload/${init.id}`,{
-        method:'PATCH',
-        headers:{'Upload-Offset':String(half)},
-        body:{chunkSize:init.totalSize-half},
-      });
+      const remaining=init.totalSize-half;
+      if(remaining>0){
+        setUploadPct(55);
+        await apiRequest(`/projects/${projectId}/evidence/upload/${init.id}`,{
+          method:'PATCH',
+          headers:{'Upload-Offset':String(half)},
+          body:{chunkSize:remaining},
+        });
+      }
       setUploadPct(100);
       toast.success(`Uploaded ${init.filename} — queued for processing`);
       setTimeout(()=>qc.invalidateQueries({queryKey:['evidence',projectId]}),200);

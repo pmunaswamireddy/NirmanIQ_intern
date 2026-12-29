@@ -78,11 +78,14 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Stream ticket cannot be used as access token');
     }
 
-    // Check live user record so role edits or suspensions take effect immediately
+    // Check live user record so role edits, suspensions, or forced logouts take effect immediately
     const live=this.store.users.find((u)=>u.id===payload.sub);
     if(live){
       if(!live.active){
         throw new ForbiddenException('Account has been suspended by an administrator');
+      }
+      if(!live.activeRefreshJti){
+        throw new UnauthorizedException('Session was revoked. Please sign in again.');
       }
       req.user={
         id:live.id,

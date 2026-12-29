@@ -150,11 +150,16 @@ export class AuthService {
     if(!user.active){
       throw new ForbiddenException('Account has been suspended by an administrator');
     }
-    if(user.lockedUntil&&new Date(user.lockedUntil).getTime()>Date.now()){
-      throw new HttpException(
-        'Account temporarily locked due to repeated failed logins. Contact Super Admin or retry later.',
-        HttpStatus.LOCKED,
-      );
+    if(user.lockedUntil){
+      if(new Date(user.lockedUntil).getTime()>Date.now()){
+        throw new HttpException(
+          'Account temporarily locked due to repeated failed logins. Contact Super Admin or retry later.',
+          HttpStatus.LOCKED,
+        );
+      }
+      // Lockout window expired; reset counter cleanly
+      user.lockedUntil=null;
+      user.failedLogins=0;
     }
     const ok=await bcrypt.compare(dto.password,user.passwordHash);
     if(!ok){

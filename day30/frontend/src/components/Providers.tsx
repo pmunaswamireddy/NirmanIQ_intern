@@ -2,10 +2,16 @@
 import React,{useState} from 'react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {Toaster} from 'sonner';
+import {useUiStore} from '@/stores/ui.store';
 import {ErrorBoundary} from './ErrorBoundary';
 import {GlobalErrorGuard} from './GlobalErrorGuard';
 import {RealtimeBridge} from './RealtimeBridge';
 import {CommandPalette} from './CommandPalette';
+
+function ThemedToaster(){
+  const theme=useUiStore((s)=>s.theme);
+  return <Toaster richColors position="top-right" theme={theme} />;
+}
 
 export function Providers({children}:{children:React.ReactNode}){
   const [client]=useState(()=>new QueryClient({
@@ -25,7 +31,7 @@ export function Providers({children}:{children:React.ReactNode}){
           <RealtimeBridge />
           <CommandPalette />
           {children}
-          <Toaster richColors position="top-right" theme="dark" />
+          <ThemedToaster />
         </GlobalErrorGuard>
       </QueryClientProvider>
     </ErrorBoundary>

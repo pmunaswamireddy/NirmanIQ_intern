@@ -26,13 +26,37 @@ export function GlobalErrorGuard({children}:{children:React.ReactNode}){
         toast.error(msg);
       }
     };
+    // Detect cross-tab localStorage tampering or sign-out immediately
+    const onStorage=(event:StorageEvent)=>{
+      if(event.key!=='buildtrack_d30_auth') return;
+      if(!event.newValue){
+        logout();
+        return;
+      }
+      try{
+        const parsed=JSON.parse(event.newValue);
+        const role=parsed?.state?.user?.role;
+        const current=useAuthStore.getState().user;
+        if(current&&role&&role!==current.role){
+          apiRequest<AuthUser>('/auth/me',{silentError:true})
+            .then((me)=>setServerUser(me))
+            .catch(()=>logout());
+          toast.warning('Cross-tab session change detected — re-verifying with server.');
+        }
+      }catch(e){
+        logout();
+        toast.warning('Tampered local session cleared safely.');
+      }
+    };
     window.addEventListener('error',onError);
     window.addEventListener('unhandledrejection',onRejection);
+    window.addEventListener('storage',onStorage);
     return ()=>{
       window.removeEventListener('error',onError);
       window.removeEventListener('unhandledrejection',onRejection);
+      window.removeEventListener('storage',onStorage);
     };
-  },[]);
+  },[logout,setServerUser]);
 
   useEffect(()=>{
     if(tamperRecovered){

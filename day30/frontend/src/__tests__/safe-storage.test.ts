@@ -30,6 +30,12 @@ describe('safe-storage tamper protection',()=>{
       state:{user:{role:12345},accessToken:null,refreshToken:null},
     }));
     expect(store.getItem('buildtrack_d30_auth')).toBeNull();
+
+    // Reject tokens containing spaces or CRLF (header-injection tampering)
+    window.localStorage.setItem('buildtrack_d30_auth',JSON.stringify({
+      state:{user:{id:'1',name:'Eve',email:'eve@example.com',role:'SE'},accessToken:'bad token\r\nX-Evil:1',refreshToken:null},
+    }));
+    expect(store.getItem('buildtrack_d30_auth')).toBeNull();
   });
 
   it('returns fallback from safeGetJson and survives QuotaExceededError',()=>{

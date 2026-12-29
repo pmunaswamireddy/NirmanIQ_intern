@@ -33,12 +33,15 @@ export default function IssuesPage(){
   const [status,setStatus]=useState('ALL');
   const [severity,setSeverity]=useState('ALL');
   const [showCreate,setShowCreate]=useState(false);
-  const [projectId,setProjectId]=useState('11111111-1111-4111-8111-111111111101');
+  const [projectId,setProjectId]=useState('');
 
   const projectsQuery=useQuery({
     queryKey:['projects-dropdown'],
     queryFn:()=>apiRequest<{items:{id:string;name:string}[]}>('/projects?limit=50'),
   });
+
+  const projectOptions=projectsQuery.data?.items||[];
+  const effectiveProjectId=projectOptions.some((p)=>p.id===projectId)?projectId:(projectOptions[0]?.id||'');
 
   const issuesQuery=useQuery({
     queryKey:['issues',status,severity],
@@ -51,7 +54,7 @@ export default function IssuesPage(){
   });
 
   const createMut=useMutation({
-    mutationFn:(v:CreateIssueValues)=>apiRequest(`/projects/${projectId}/issues`,{method:'POST',body:v}),
+    mutationFn:(v:CreateIssueValues)=>apiRequest(`/projects/${effectiveProjectId}/issues`,{method:'POST',body:v}),
     onSuccess:()=>{
       toast.success('Site issue logged');
       form.reset({title:'',description:'',severity:'MEDIUM',towerName:'',assigneeEmail:'se@example.com'});
@@ -105,8 +108,8 @@ export default function IssuesPage(){
         <Card className="mb-5">
           <form onSubmit={form.handleSubmit((v)=>createMut.mutate(v))} className="space-y-3" noValidate>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <select value={projectId} onChange={(e)=>setProjectId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
-                {(projectsQuery.data?.items||[]).map((p)=><option key={p.id} value={p.id}>{p.name}</option>)}
+              <select value={effectiveProjectId} onChange={(e)=>setProjectId(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
+                {projectOptions.map((p)=><option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <input placeholder="Snag title" {...form.register('title')} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
               <select {...form.register('severity')} className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">

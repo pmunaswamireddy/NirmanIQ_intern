@@ -142,6 +142,7 @@ export default function AdminPage(){
   const settingsMut=useMutation({
     mutationFn:(patch:Partial<PlatformSettings>)=>apiRequest('/admin/settings',{method:'PATCH',body:patch}),
     onSuccess:()=>{
+      setDraftSettings(null);
       toast.success('Platform settings saved & broadcast live');
       qc.invalidateQueries({queryKey:['admin-settings']});
       qc.invalidateQueries({queryKey:['dashboard-stats']});
@@ -418,7 +419,7 @@ export default function AdminPage(){
             <button
               type="button"
               disabled={settingsMut.isPending}
-              onClick={()=>{settingsMut.mutate(effectiveSettings);setDraftSettings(null);}}
+              onClick={()=>settingsMut.mutate(effectiveSettings)}
               className="rounded-lg bg-purple-500 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-400 disabled:opacity-50"
             >
               Save & Broadcast Settings

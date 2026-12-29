@@ -13,11 +13,13 @@ export const authUserSchema=z.object({
 });
 export type AuthUser=z.infer<typeof authUserSchema>;
 
+const tokenLikeSchema=z.string().min(10).max(2048).regex(/^[A-Za-z0-9\-_.]+$/,'Invalid token format');
+
 export const authStorageSchema=z.object({
   state:z.object({
     user:authUserSchema.nullable(),
-    accessToken:z.string().min(10).nullable(),
-    refreshToken:z.string().min(10).nullable(),
+    accessToken:tokenLikeSchema.nullable(),
+    refreshToken:tokenLikeSchema.nullable(),
   }),
   version:z.number().optional(),
 });
@@ -25,7 +27,7 @@ export const authStorageSchema=z.object({
 export const uiStorageSchema=z.object({
   state:z.object({
     compactMode:z.boolean(),
-    lastSearch:z.string(),
+    lastSearch:z.string().max(100),
     theme:z.enum(['dark','light']),
   }),
   version:z.number().optional(),

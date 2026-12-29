@@ -41,8 +41,9 @@ describe('Super Admin, SSE, Issues, Comments & Lockout',()=>{
     await app.close();
   });
 
-  it('neutralizes CSV formula injection safely',()=>{
+  it('neutralizes CSV formula injection safely (including leading whitespace)',()=>{
     expect(escapeCsvCell('=CMD("calc")')).toBe(`"'=CMD(""calc"")"`);
+    expect(escapeCsvCell('  =1+1')).toBe("'  =1+1");
     expect(escapeCsvCell('+1+1')).toBe("'+1+1");
     expect(escapeCsvCell('Normal Site')).toBe('Normal Site');
   });
@@ -128,6 +129,12 @@ describe('Super Admin, SSE, Issues, Comments & Lockout',()=>{
       .set('Authorization',`Bearer ${saToken}`)
       .expect(201);
 
+    // Revoked session must immediately block even an unexpired access JWT
+    await request(app.getHttpServer())
+      .get('/projects')
+      .set('Authorization',`Bearer ${opsToken}`)
+      .expect(401);
+
     // System telemetry + active sessions + CSV export
     const sys=await request(app.getHttpServer())
       .get('/admin/system')
@@ -179,7 +186,7 @@ describe('Super Admin, SSE, Issues, Comments & Lockout',()=>{
       .expect(200);
   });
 
-  it('issues SSE ticket and rejects SSE ticket as Bearer access token',async ()=>{
+  it('issues single-use SSE ticket and rejects SSE ticket on REST or replay',async ()=>{
     const ticketRes=await request(app.getHttpServer())
       .post('/events/ticket')
       .set('Authorization',`Bearer ${pmToken}`)
@@ -191,6 +198,20 @@ describe('Super Admin, SSE, Issues, Comments & Lockout',()=>{
       .get('/projects')
       .set('Authorization',`Bearer ${ticket}`)
       .expect(401);
+
+    const pid='11111111-1111-4111-8111-111111111101';
+    const init=await request(app.getHttpServer())
+      .post(`/projects/${pid}/evidence/upload`)
+      .set('Authorization',`Bearer ${seToken}`)
+      .send({filename:'proof.jpg',mimeType:'image/jpeg',kind:'evidence',totalSize:100})
+      .expect(201);
+    // Mass assignment on chunk upload body must be blocked with 400
+    await request(app.getHttpServer())
+      .patch(`/projects/${pid}/evidence/upload/${init.body.data.id}`)
+      .set('Authorization',`Bearer ${seToken}`)
+      .set('Upload-Offset','0')
+      .send({chunkSize:50,status:'processed'})
+      .expect(400);
   });
 
   it('creates/updates/deletes site issues, escapes tower comments, and exports projects CSV',async ()=>{

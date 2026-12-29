@@ -35,10 +35,10 @@ export function escapeHtml(raw:string):string{
     .replace(/'/g,'&#39;');
 }
 
-// Defend against CSV formula injection in Excel / Google Sheets (=, +, -, @)
+// Defend against CSV formula injection in Excel / Google Sheets (even with leading spaces)
 export function escapeCsvCell(raw:unknown):string{
   let str=String(raw??'').replace(/\r?\n/g,' ');
-  if(/^[=+\-@\t]/.test(str)){
+  if(/^\s*[=+\-@\t\r]/.test(str)){
     str=`'${str}`;
   }
   if(str.includes(',')||str.includes('"')){
@@ -74,6 +74,12 @@ export class CorrelationIdInterceptor implements NestInterceptor {
 export class ResponseEnvelopeInterceptor implements NestInterceptor {
   intercept(ctx:ExecutionContext,next:CallHandler):Observable<unknown>{
     const req=ctx.switchToHttp().getRequest();
+    const url=String(req?.url||'');
+    const accept=String(req?.headers?.accept||'');
+    // Never wrap SSE frames in { data, meta } envelope
+    if(url.startsWith('/events/stream')||accept.includes('text/event-stream')){
+      return next.handle();
+    }
     return next.handle().pipe(
       map((data)=>({
         data,

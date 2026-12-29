@@ -154,6 +154,7 @@ export class CreateCommentDto {
 
 export interface ProgressUpdatedEvent {
   projectId:string;
+  towerId:string;
   towerName:string;
   floorNumber:number;
   completionPercentage:number;
@@ -181,7 +182,7 @@ export class NotificationListener {
     this.realtime.publish(
       'progress.updated',
       `${ev.towerName} Floor ${ev.floorNumber} updated to ${ev.completionPercentage}%`,
-      {projectId:ev.projectId,towerName:ev.towerName,floorNumber:ev.floorNumber},
+      {projectId:ev.projectId,towerId:ev.towerId,towerName:ev.towerName,floorNumber:ev.floorNumber},
     );
     this.logger.log(
       `Event progress.updated: ${ev.towerName} F${ev.floorNumber} -> ${ev.completionPercentage}% by ${ev.actorEmail}`,
@@ -398,6 +399,7 @@ export class ProjectsService {
       this.store.recalculateProject(tower.projectId);
       const ev:ProgressUpdatedEvent={
         projectId:tower.projectId,
+        towerId:tower.id,
         towerName:tower.name,
         floorNumber:floor.floorNumber,
         completionPercentage:pct,
@@ -519,7 +521,10 @@ export class ProjectsService {
       floorNumber:dto.floorNumber??null,
       status:'COMMENT',
     });
-    this.realtime.publish('comment.added',`${actor.name} commented on ${tower.name}`,{towerId});
+    this.realtime.publish('comment.added',`${actor.name} commented on ${tower.name}`,{
+      projectId:tower.projectId,
+      towerId,
+    });
     return comment;
   }
 

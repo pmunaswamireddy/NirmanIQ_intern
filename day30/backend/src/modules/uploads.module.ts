@@ -5,7 +5,7 @@ import {
 import {EventEmitter2} from '@nestjs/event-emitter';
 import {Throttle} from '@nestjs/throttler';
 import {ApiTags,ApiBearerAuth,ApiProperty,ApiOperation} from '@nestjs/swagger';
-import {IsString,IsInt,Min,Max,IsIn} from 'class-validator';
+import {IsString,IsInt,Min,Max,IsIn,MaxLength} from 'class-validator';
 import {Type} from 'class-transformer';
 import {randomUUID} from 'node:crypto';
 import * as path from 'node:path';
@@ -27,10 +27,12 @@ const ALLOWED_EXT:Record<'video'|'evidence',string[]>={
 export class InitUploadDto {
   @ApiProperty({example:'floor-3-pour.jpg'})
   @IsString()
+  @MaxLength(180)
   filename!:string;
 
   @ApiProperty({example:'image/jpeg'})
   @IsString()
+  @MaxLength(80)
   mimeType!:string;
 
   @ApiProperty({enum:['video','evidence']})
@@ -43,6 +45,15 @@ export class InitUploadDto {
   @Min(1)
   @Max(100*1024*1024)
   totalSize!:number;
+}
+
+export class UploadChunkDto {
+  @ApiProperty({example:1024})
+  @Type(()=>Number)
+  @IsInt()
+  @Min(1)
+  @Max(100*1024*1024)
+  chunkSize!:number;
 }
 
 @Injectable()
@@ -177,11 +188,10 @@ export class UploadsController {
     @Param('id') id:string,
     @Param('uploadId') uploadId:string,
     @Headers('upload-offset') offset:string|undefined,
-    @Body() body:{chunkSize?:number},
+    @Body() body:UploadChunkDto,
     @CurrentUser() user:AuthUser,
   ){
-    const size=typeof body?.chunkSize==='number'&&body.chunkSize>0?Math.floor(body.chunkSize):0;
-    return this.svc.uploadChunk(id,uploadId,offset,size,user);
+    return this.svc.uploadChunk(id,uploadId,offset,body.chunkSize,user);
   }
 
   @Get('uploads/:uploadId')

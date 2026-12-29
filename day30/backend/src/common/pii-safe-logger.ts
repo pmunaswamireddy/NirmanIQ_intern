@@ -4,6 +4,7 @@ import {Injectable,LoggerService} from '@nestjs/common';
 export function maskPii(input:string):string{
   let out=input;
   out=out.replace(/Bearer\s+[A-Za-z0-9\-_.]+/gi,'Bearer ****');
+  out=out.replace(/([?&]ticket=)[A-Za-z0-9\-_.]+/gi,'$1****');
   out=out.replace(/"?(password|refreshToken|accessToken|secret)"?\s*[:=]\s*"?[^",\s}]+"?/gi,'$1=****');
   out=out.replace(/\b([a-zA-Z0-9])[a-zA-Z0-9._%+-]*@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,'$1****@$2');
   out=out.replace(/(?:\+?\d[\d\s-]{5,}\d)/g,(m)=>{
