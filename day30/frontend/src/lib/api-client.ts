@@ -113,3 +113,25 @@ export async function apiRequest<T>(path:string,opts:RequestOptions={}):Promise<
   }
   return (json as unknown) as T;
 }
+
+export async function apiDownloadCsv(path:string,filename:string):Promise<void>{
+  const token=useAuthStore.getState().accessToken;
+  const res=await fetch(`${API_URL}${path}`,{
+    method:'GET',
+    headers:token?{Authorization:`Bearer ${token}`}:{},
+  });
+  if(!res.ok){
+    toast.error(`Export failed (${res.status})`);
+    throw new ApiError(res.status,'Export failed');
+  }
+  const text=await res.text();
+  const blob=new Blob([text],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

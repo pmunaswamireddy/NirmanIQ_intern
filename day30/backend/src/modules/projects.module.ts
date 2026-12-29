@@ -1,17 +1,18 @@
 import {
   Module,Injectable,Controller,Get,Post,Patch,Delete,
-  Body,Param,Query,NotFoundException,BadRequestException,
+  Body,Param,Query,NotFoundException,BadRequestException,Header,
 } from '@nestjs/common';
 import {EventEmitter2,OnEvent} from '@nestjs/event-emitter';
 import {ApiTags,ApiBearerAuth,ApiProperty,ApiOperation} from '@nestjs/swagger';
 import {
-  IsString,MinLength,MaxLength,IsOptional,IsIn,IsInt,Min,Max,IsNumber,
+  IsString,MinLength,MaxLength,IsOptional,IsIn,IsInt,Min,Max,IsNumber,IsEmail,
 } from 'class-validator';
 import {Type} from 'class-transformer';
 import {randomUUID} from 'node:crypto';
-import {StoreService,ProjectRecord,TowerRecord} from './store.service';
+import {StoreService,ProjectRecord,TowerRecord,SiteIssueRecord,FloorCommentRecord} from './store.service';
+import {RealtimeService} from './realtime.module';
 import {Roles,CurrentUser,AuthUser} from '../common/security';
-import {escapeHtml} from '../common/http-infra';
+import {escapeHtml,escapeCsvCell} from '../common/http-infra';
 import {PiiSafeLogger} from '../common/pii-safe-logger';
 
 export class CreateProjectDto {
@@ -87,6 +88,70 @@ export class UpdateFloorProgressDto {
   completionPercentage!:number;
 }
 
+export class CreateIssueDto {
+  @ApiProperty({example:'Column honeycomb defect'})
+  @IsString()
+  @MinLength(3)
+  @MaxLength(120)
+  title!:string;
+
+  @ApiProperty({example:'Repair mortar cover on east face before inspection'})
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  description!:string;
+
+  @ApiProperty({enum:['LOW','MEDIUM','HIGH','CRITICAL']})
+  @IsIn(['LOW','MEDIUM','HIGH','CRITICAL'])
+  severity!:'LOW'|'MEDIUM'|'HIGH'|'CRITICAL';
+
+  @ApiProperty({required:false})
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  towerName?:string;
+
+  @ApiProperty({required:false})
+  @IsOptional()
+  @Type(()=>Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  floorNumber?:number;
+
+  @ApiProperty({example:'se@example.com'})
+  @IsEmail()
+  assigneeEmail!:string;
+}
+
+export class UpdateIssueDto {
+  @ApiProperty({enum:['OPEN','IN_PROGRESS','RESOLVED'],required:false})
+  @IsOptional()
+  @IsIn(['OPEN','IN_PROGRESS','RESOLVED'])
+  status?:'OPEN'|'IN_PROGRESS'|'RESOLVED';
+
+  @ApiProperty({enum:['LOW','MEDIUM','HIGH','CRITICAL'],required:false})
+  @IsOptional()
+  @IsIn(['LOW','MEDIUM','HIGH','CRITICAL'])
+  severity?:'LOW'|'MEDIUM'|'HIGH'|'CRITICAL';
+}
+
+export class CreateCommentDto {
+  @ApiProperty({example:'Rebar inspection complete for Floor 3.'})
+  @IsString()
+  @MinLength(2)
+  @MaxLength(500)
+  body!:string;
+
+  @ApiProperty({required:false})
+  @IsOptional()
+  @Type(()=>Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  floorNumber?:number;
+}
+
 export interface ProgressUpdatedEvent {
   projectId:string;
   towerName:string;
@@ -100,6 +165,7 @@ export class NotificationListener {
   constructor(
     private readonly logger:PiiSafeLogger,
     private readonly store:StoreService,
+    private readonly realtime:RealtimeService,
   ) {}
 
   @OnEvent('progress.updated')
@@ -112,6 +178,11 @@ export class NotificationListener {
       floorNumber:ev.floorNumber,
       status,
     });
+    this.realtime.publish(
+      'progress.updated',
+      `${ev.towerName} Floor ${ev.floorNumber} updated to ${ev.completionPercentage}%`,
+      {projectId:ev.projectId,towerName:ev.towerName,floorNumber:ev.floorNumber},
+    );
     this.logger.log(
       `Event progress.updated: ${ev.towerName} F${ev.floorNumber} -> ${ev.completionPercentage}% by ${ev.actorEmail}`,
       'NotificationListener',
@@ -127,6 +198,7 @@ export class NotificationListener {
       floorNumber:null,
       status:'UPLOADED',
     });
+    this.realtime.publish('evidence.uploaded',`Evidence uploaded: ${ev.filename}`,{projectId:ev.projectId});
     this.logger.log(`Event evidence.uploaded: ${ev.filename} by ${ev.actorEmail}`,'NotificationListener');
   }
 }
@@ -136,6 +208,7 @@ export class ProjectsService {
   constructor(
     private readonly store:StoreService,
     private readonly events:EventEmitter2,
+    private readonly realtime:RealtimeService,
   ) {}
 
   listProjects(query:{search?:string;status?:string;sort?:string;order?:string;page?:string;limit?:string}){
@@ -171,6 +244,14 @@ export class ProjectsService {
     };
   }
 
+  exportProjectsCsv():string{
+    const header='id,name,location,status,towerCount,progress,createdAt';
+    const rows=this.store.projects.map((p)=>[
+      p.id,p.name,p.location,p.status,p.towerCount,`${p.progress}%`,p.createdAt,
+    ].map(escapeCsvCell).join(','));
+    return [header,...rows].join('\n');
+  }
+
   getProject(id:string){
     const project=this.store.projects.find((p)=>p.id===id);
     if(!project) throw new NotFoundException('Project not found');
@@ -180,10 +261,12 @@ export class ProjectsService {
         ...t,
         floorCount:this.store.floors.filter((f)=>f.towerId===t.id).length,
       }));
-    return {...project,towers};
+    const openIssueCount=this.store.issues.filter((i)=>i.projectId===id&&i.status!=='RESOLVED').length;
+    return {...project,towers,openIssueCount};
   }
 
   createProject(dto:CreateProjectDto,actor:AuthUser){
+    this.store.assertWritable(actor);
     const project:ProjectRecord={
       id:randomUUID(),
       name:escapeHtml(dto.name.trim()),
@@ -208,10 +291,12 @@ export class ProjectsService {
       status:'CREATED',
     });
     this.store.invalidateCache();
+    this.realtime.publish('project.changed',`Project created: ${project.name}`,{projectId:project.id});
     return project;
   }
 
   updateProject(id:string,dto:UpdateProjectDto,actor:AuthUser){
+    this.store.assertWritable(actor);
     const project=this.store.projects.find((p)=>p.id===id);
     if(!project) throw new NotFoundException('Project not found');
     if(dto.name!==undefined) project.name=escapeHtml(dto.name.trim());
@@ -225,16 +310,20 @@ export class ProjectsService {
       status:project.status,
     });
     this.store.invalidateCache();
+    this.realtime.publish('project.changed',`Project updated: ${project.name}`,{projectId:project.id});
     return project;
   }
 
   deleteProject(id:string,actor:AuthUser){
+    this.store.assertWritable(actor);
     const idx=this.store.projects.findIndex((p)=>p.id===id);
     if(idx===-1) throw new NotFoundException('Project not found');
     const [removed]=this.store.projects.splice(idx,1);
     const towerIds=new Set(this.store.towers.filter((t)=>t.projectId===id).map((t)=>t.id));
     this.store.towers=this.store.towers.filter((t)=>t.projectId!==id);
     this.store.floors=this.store.floors.filter((f)=>!towerIds.has(f.towerId));
+    this.store.issues=this.store.issues.filter((i)=>i.projectId!==id);
+    this.store.comments=this.store.comments.filter((c)=>!towerIds.has(c.towerId));
     this.store.addActivity({
       actorEmail:actor.email,
       action:`Deleted project ${removed.name}`,
@@ -243,10 +332,12 @@ export class ProjectsService {
       status:'DELETED',
     });
     this.store.invalidateCache();
+    this.realtime.publish('project.changed',`Project deleted: ${removed.name}`);
     return {deleted:true,id};
   }
 
   createTower(projectId:string,dto:CreateTowerDto,actor:AuthUser){
+    this.store.assertWritable(actor);
     const project=this.store.projects.find((p)=>p.id===projectId);
     if(!project) throw new NotFoundException('Project not found');
     const tower:TowerRecord={
@@ -276,6 +367,7 @@ export class ProjectsService {
       floorNumber:null,
       status:'CREATED',
     });
+    this.realtime.publish('project.changed',`Tower added: ${tower.name}`,{projectId});
     return {...tower,floorCount:count};
   }
 
@@ -290,6 +382,7 @@ export class ProjectsService {
   }
 
   updateFloorProgress(floorId:string,pctRaw:number,actor:AuthUser){
+    this.store.assertWritable(actor);
     if(Number.isNaN(pctRaw)||!Number.isFinite(pctRaw)){
       throw new BadRequestException('Invalid completion percentage');
     }
@@ -315,6 +408,121 @@ export class ProjectsService {
     return floor;
   }
 
+  listAllIssues(query:{status?:string;severity?:string;projectId?:string}){
+    const status=String(query.status||'').trim().toUpperCase();
+    const severity=String(query.severity||'').trim().toUpperCase();
+    const projectId=String(query.projectId||'').trim();
+    return this.store.issues
+      .filter((i)=>{
+        if(status&&status!=='ALL'&&i.status!==status) return false;
+        if(severity&&severity!=='ALL'&&i.severity!==severity) return false;
+        if(projectId&&i.projectId!==projectId) return false;
+        return true;
+      })
+      .map((i)=>({
+        ...i,
+        projectName:this.store.projects.find((p)=>p.id===i.projectId)?.name||'Unknown',
+      }))
+      .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  createIssue(projectId:string,dto:CreateIssueDto,actor:AuthUser):SiteIssueRecord{
+    this.store.assertWritable(actor);
+    if(!this.store.projects.some((p)=>p.id===projectId)){
+      throw new NotFoundException('Project not found');
+    }
+    const now=new Date().toISOString();
+    const issue:SiteIssueRecord={
+      id:randomUUID(),
+      projectId,
+      towerName:dto.towerName?escapeHtml(dto.towerName.trim()):null,
+      floorNumber:dto.floorNumber??null,
+      title:escapeHtml(dto.title.trim()),
+      description:escapeHtml(dto.description.trim()),
+      severity:dto.severity,
+      status:'OPEN',
+      assigneeEmail:dto.assigneeEmail.trim().toLowerCase(),
+      createdBy:actor.email,
+      createdAt:now,
+      updatedAt:now,
+    };
+    this.store.issues.unshift(issue);
+    this.store.addActivity({
+      actorEmail:actor.email,
+      action:`Logged ${issue.severity} snag: ${issue.title}`,
+      towerName:issue.towerName,
+      floorNumber:issue.floorNumber,
+      status:'ISSUE_OPEN',
+    });
+    this.store.invalidateCache();
+    this.realtime.publish('issue.changed',`New ${issue.severity} issue: ${issue.title}`,{projectId});
+    return issue;
+  }
+
+  updateIssue(issueId:string,dto:UpdateIssueDto,actor:AuthUser):SiteIssueRecord{
+    this.store.assertWritable(actor);
+    const issue=this.store.issues.find((i)=>i.id===issueId);
+    if(!issue) throw new NotFoundException('Issue not found');
+    if(dto.status) issue.status=dto.status;
+    if(dto.severity) issue.severity=dto.severity;
+    issue.updatedAt=new Date().toISOString();
+    this.store.addActivity({
+      actorEmail:actor.email,
+      action:`Updated issue "${issue.title}" -> ${issue.status}`,
+      towerName:issue.towerName,
+      floorNumber:issue.floorNumber,
+      status:`ISSUE_${issue.status}`,
+    });
+    this.store.invalidateCache();
+    this.realtime.publish('issue.changed',`Issue updated: ${issue.title} (${issue.status})`,{projectId:issue.projectId});
+    return issue;
+  }
+
+  deleteIssue(issueId:string,actor:AuthUser){
+    this.store.assertWritable(actor);
+    const idx=this.store.issues.findIndex((i)=>i.id===issueId);
+    if(idx===-1) throw new NotFoundException('Issue not found');
+    const [removed]=this.store.issues.splice(idx,1);
+    this.store.invalidateCache();
+    this.realtime.publish('issue.changed',`Issue removed: ${removed.title}`);
+    return {deleted:true,id:issueId};
+  }
+
+  listComments(towerId:string):FloorCommentRecord[]{
+    if(!this.store.towers.some((t)=>t.id===towerId)){
+      throw new NotFoundException('Tower not found');
+    }
+    return this.store.comments
+      .filter((c)=>c.towerId===towerId)
+      .sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
+  }
+
+  addComment(towerId:string,dto:CreateCommentDto,actor:AuthUser):FloorCommentRecord{
+    this.store.assertWritable(actor);
+    const tower=this.store.towers.find((t)=>t.id===towerId);
+    if(!tower) throw new NotFoundException('Tower not found');
+    const comment:FloorCommentRecord={
+      id:randomUUID(),
+      towerId,
+      floorNumber:dto.floorNumber??null,
+      authorName:actor.name,
+      authorEmail:actor.email,
+      authorRole:actor.role,
+      body:escapeHtml(dto.body.trim()),
+      createdAt:new Date().toISOString(),
+    };
+    this.store.comments.push(comment);
+    this.store.addActivity({
+      actorEmail:actor.email,
+      action:`Commented on ${tower.name}${dto.floorNumber?` F${dto.floorNumber}`:''}`,
+      towerName:tower.name,
+      floorNumber:dto.floorNumber??null,
+      status:'COMMENT',
+    });
+    this.realtime.publish('comment.added',`${actor.name} commented on ${tower.name}`,{towerId});
+    return comment;
+  }
+
   getDashboardStats(){
     const cached=this.store.getCachedDashboard<Record<string,unknown>>();
     if(cached) return {...cached,cacheHit:true};
@@ -325,6 +533,8 @@ export class ProjectsService {
     const overallProgress=this.store.floors.length
       ?Math.round(this.store.floors.reduce((a,f)=>a+f.completionPercentage,0)/this.store.floors.length)
       :0;
+    const openIssues=this.store.issues.filter((i)=>i.status!=='RESOLVED').length;
+    const criticalIssues=this.store.issues.filter((i)=>i.status!=='RESOLVED'&&i.severity==='CRITICAL').length;
 
     const planned=[12,24,36,48,60,72,84,96];
     const weeklyTrend=planned.map((p,i)=>({
@@ -347,6 +557,8 @@ export class ProjectsService {
       completedFloors,
       totalFloors:this.store.floors.length,
       overallProgress,
+      openIssues,
+      criticalIssues,
       weeklyTrend,
       towerComparison,
       cacheHit:false,
@@ -355,15 +567,24 @@ export class ProjectsService {
     return stats;
   }
 
-  getActivityLogs(query:{page?:string;limit?:string}){
+  getActivityLogs(query:{page?:string;limit?:string;search?:string;status?:string}){
+    const search=String(query.search||'').trim().toLowerCase();
+    const status=String(query.status||'').trim().toUpperCase();
     const page=Math.max(1,parseInt(query.page||'1',10)||1);
     const limit=Math.min(50,Math.max(1,parseInt(query.limit||'10',10)||10));
-    const total=this.store.activityLogs.length;
+
+    const filtered=this.store.activityLogs.filter((a)=>{
+      if(search&&!a.action.toLowerCase().includes(search)&&!a.actorEmail.toLowerCase().includes(search)) return false;
+      if(status&&status!=='ALL'&&a.status!==status) return false;
+      return true;
+    });
+
+    const total=filtered.length;
     const totalPages=Math.max(1,Math.ceil(total/limit));
     const safePage=Math.min(page,totalPages);
     const start=(safePage-1)*limit;
     return {
-      items:this.store.activityLogs.slice(start,start+limit),
+      items:filtered.slice(start,start+limit),
       page:safePage,
       limit,
       total,
@@ -380,15 +601,15 @@ export class ProjectsController {
 
   @Get('dashboard/stats')
   @Roles('SE')
-  @ApiOperation({summary:'KPI stats, planned vs actual trend, and tower risk comparison (TTL cached)'})
+  @ApiOperation({summary:'KPI stats, planned vs actual trend, open issues, and tower risk comparison'})
   dashboard(){
     return this.svc.getDashboardStats();
   }
 
   @Get('activity')
   @Roles('SE')
-  @ApiOperation({summary:'Paginated audit activity trail'})
-  activity(@Query() q:{page?:string;limit?:string}){
+  @ApiOperation({summary:'Paginated & searchable audit activity trail'})
+  activity(@Query() q:{page?:string;limit?:string;search?:string;status?:string}){
     return this.svc.getActivityLogs(q);
   }
 
@@ -397,6 +618,15 @@ export class ProjectsController {
   @ApiOperation({summary:'List projects with search, status filter, sort, and offset pagination'})
   list(@Query() q:{search?:string;status?:string;sort?:string;order?:string;page?:string;limit?:string}){
     return this.svc.listProjects(q);
+  }
+
+  @Get('projects/export/csv')
+  @Roles('SE')
+  @Header('Content-Type','text/csv; charset=utf-8')
+  @Header('Content-Disposition','attachment; filename="buildtrack-projects.csv"')
+  @ApiOperation({summary:'Export project portfolio as formula-safe CSV'})
+  exportCsv(){
+    return this.svc.exportProjectsCsv();
   }
 
   @Get('projects/:id')
@@ -422,7 +652,7 @@ export class ProjectsController {
 
   @Delete('projects/:id')
   @Roles('PM')
-  @ApiOperation({summary:'Delete project and cascade towers/floors (PM+ required)'})
+  @ApiOperation({summary:'Delete project and cascade towers/floors/issues (PM+ required)'})
   remove(@Param('id') id:string,@CurrentUser() user:AuthUser){
     return this.svc.deleteProject(id,user);
   }
@@ -441,6 +671,20 @@ export class ProjectsController {
     return this.svc.getTower(towerId);
   }
 
+  @Get('towers/:towerId/comments')
+  @Roles('SE')
+  @ApiOperation({summary:'List discussion comments for a tower'})
+  listComments(@Param('towerId') towerId:string){
+    return this.svc.listComments(towerId);
+  }
+
+  @Post('towers/:towerId/comments')
+  @Roles('SE')
+  @ApiOperation({summary:'Add an XSS-safe site comment to a tower'})
+  addComment(@Param('towerId') towerId:string,@Body() dto:CreateCommentDto,@CurrentUser() user:AuthUser){
+    return this.svc.addComment(towerId,dto,user);
+  }
+
   @Patch('floors/:floorId/progress')
   @Roles('SE')
   @ApiOperation({summary:'Update floor completion % (SE+ required) and recalculate tower/project'})
@@ -450,6 +694,41 @@ export class ProjectsController {
     @CurrentUser() user:AuthUser,
   ){
     return this.svc.updateFloorProgress(floorId,dto.completionPercentage,user);
+  }
+
+  @Get('issues')
+  @Roles('SE')
+  @ApiOperation({summary:'List site issues / snags across projects'})
+  listIssues(@Query() q:{status?:string;severity?:string;projectId?:string}){
+    return this.svc.listAllIssues(q);
+  }
+
+  @Get('projects/:id/issues')
+  @Roles('SE')
+  @ApiOperation({summary:'List site issues / snags for one project'})
+  listProjectIssues(@Param('id') id:string){
+    return this.svc.listAllIssues({projectId:id});
+  }
+
+  @Post('projects/:id/issues')
+  @Roles('SE')
+  @ApiOperation({summary:'Report a new site snag / issue'})
+  createIssue(@Param('id') id:string,@Body() dto:CreateIssueDto,@CurrentUser() user:AuthUser){
+    return this.svc.createIssue(id,dto,user);
+  }
+
+  @Patch('issues/:issueId')
+  @Roles('SE')
+  @ApiOperation({summary:'Update snag status or severity'})
+  updateIssue(@Param('issueId') issueId:string,@Body() dto:UpdateIssueDto,@CurrentUser() user:AuthUser){
+    return this.svc.updateIssue(issueId,dto,user);
+  }
+
+  @Delete('issues/:issueId')
+  @Roles('PM')
+  @ApiOperation({summary:'Delete a snag (PM+ required)'})
+  deleteIssue(@Param('issueId') issueId:string,@CurrentUser() user:AuthUser){
+    return this.svc.deleteIssue(issueId,user);
   }
 }
 

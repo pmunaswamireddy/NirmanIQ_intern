@@ -1,7 +1,7 @@
-import {Injectable,OnModuleInit} from '@nestjs/common';
+import {Injectable,OnModuleInit,ServiceUnavailableException} from '@nestjs/common';
 import {randomUUID} from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
-import {RoleCode} from '../common/security';
+import {AuthUser,RoleCode} from '../common/security';
 
 export interface UserRecord {
   id:string;
@@ -9,7 +9,12 @@ export interface UserRecord {
   email:string;
   passwordHash:string;
   role:RoleCode;
+  active:boolean;
   activeRefreshJti:string|null;
+  lastLoginAt:string|null;
+  failedLogins:number;
+  lockedUntil:string|null;
+  createdAt:string;
 }
 
 export interface FloorRecord {
@@ -63,6 +68,41 @@ export interface UploadRecord {
   createdAt:string;
 }
 
+export interface SiteIssueRecord {
+  id:string;
+  projectId:string;
+  towerName:string|null;
+  floorNumber:number|null;
+  title:string;
+  description:string;
+  severity:'LOW'|'MEDIUM'|'HIGH'|'CRITICAL';
+  status:'OPEN'|'IN_PROGRESS'|'RESOLVED';
+  assigneeEmail:string;
+  createdBy:string;
+  createdAt:string;
+  updatedAt:string;
+}
+
+export interface FloorCommentRecord {
+  id:string;
+  towerId:string;
+  floorNumber:number|null;
+  authorName:string;
+  authorEmail:string;
+  authorRole:RoleCode;
+  body:string;
+  createdAt:string;
+}
+
+export interface PlatformSettings {
+  maintenanceMode:boolean;
+  maintenanceMessage:string;
+  allowSelfRegistration:boolean;
+  maxUploadMb:number;
+  lockoutThreshold:number;
+  defaultRiskThreshold:number;
+}
+
 @Injectable()
 export class StoreService implements OnModuleInit {
   users:UserRecord[]=[];
@@ -70,7 +110,18 @@ export class StoreService implements OnModuleInit {
   towers:TowerRecord[]=[];
   floors:FloorRecord[]=[];
   activityLogs:ActivityLogRecord[]=[];
+  issues:SiteIssueRecord[]=[];
+  comments:FloorCommentRecord[]=[];
   uploads=new Map<string,UploadRecord>();
+
+  settings:PlatformSettings={
+    maintenanceMode:false,
+    maintenanceMessage:'Scheduled maintenance in progress. Read-only mode enabled for non-admin users.',
+    allowSelfRegistration:true,
+    maxUploadMb:15,
+    lockoutThreshold:5,
+    defaultRiskThreshold:25,
+  };
 
   private dashboardCache:{data:unknown;expiresAt:number}|null=null;
   private seeded=false;
@@ -79,18 +130,27 @@ export class StoreService implements OnModuleInit {
     await this.seedIfEmpty();
   }
 
+  assertWritable(actor:AuthUser|undefined){
+    if(this.settings.maintenanceMode&&actor?.role!=='SA'){
+      throw new ServiceUnavailableException(this.settings.maintenanceMessage||'Platform is in maintenance mode');
+    }
+  }
+
   async seedIfEmpty(){
     if(this.seeded) return;
     this.seeded=true;
 
+    const saHash=await bcrypt.hash('Password123!',10);
     const pmHash=await bcrypt.hash('Password123!',10);
     const seHash=await bcrypt.hash('Password123!',10);
     const peHash=await bcrypt.hash('Password123!',10);
 
+    const now='2026-09-01T08:00:00Z';
     this.users=[
-      {id:'u-pm-001',name:'Alex PM',email:'pm@example.com',passwordHash:pmHash,role:'PM',activeRefreshJti:null},
-      {id:'u-se-001',name:'Priya SE',email:'se@example.com',passwordHash:seHash,role:'SE',activeRefreshJti:null},
-      {id:'u-pe-001',name:'Sam PE',email:'pe@example.com',passwordHash:peHash,role:'PE',activeRefreshJti:null},
+      {id:'u-sa-001',name:'Jordan SA',email:'sa@example.com',passwordHash:saHash,role:'SA',active:true,activeRefreshJti:null,lastLoginAt:null,failedLogins:0,lockedUntil:null,createdAt:now},
+      {id:'u-pm-001',name:'Alex PM',email:'pm@example.com',passwordHash:pmHash,role:'PM',active:true,activeRefreshJti:null,lastLoginAt:'2026-12-20T09:00:00Z',failedLogins:0,lockedUntil:null,createdAt:now},
+      {id:'u-se-001',name:'Priya SE',email:'se@example.com',passwordHash:seHash,role:'SE',active:true,activeRefreshJti:null,lastLoginAt:'2026-12-20T10:15:00Z',failedLogins:0,lockedUntil:null,createdAt:now},
+      {id:'u-pe-001',name:'Sam PE',email:'pe@example.com',passwordHash:peHash,role:'PE',active:true,activeRefreshJti:null,lastLoginAt:'2026-12-19T14:20:00Z',failedLogins:0,lockedUntil:null,createdAt:now},
     ];
 
     const p1:ProjectRecord={id:'11111111-1111-4111-8111-111111111101',name:'Skyline Heights',location:'Hyderabad',status:'ACTIVE',progress:0,towerCount:2,createdAt:'2026-10-01T08:00:00Z'};
@@ -128,6 +188,74 @@ export class StoreService implements OnModuleInit {
       this.recalculateProject(p.id);
     }
 
+    this.issues=[
+      {
+        id:randomUUID(),
+        projectId:p1.id,
+        towerName:'Tower B',
+        floorNumber:3,
+        title:'Waterproofing membrane seam gap',
+        description:'Re-seal north parapet edge before next slab curing cycle.',
+        severity:'HIGH',
+        status:'OPEN',
+        assigneeEmail:'se@example.com',
+        createdBy:'pe@example.com',
+        createdAt:'2026-12-19T11:30:00Z',
+        updatedAt:'2026-12-19T11:30:00Z',
+      },
+      {
+        id:randomUUID(),
+        projectId:p2.id,
+        towerName:'Tower C',
+        floorNumber:2,
+        title:'Material crane inspection overdue',
+        description:'Schedule structural safety sign-off prior to steel lift.',
+        severity:'CRITICAL',
+        status:'IN_PROGRESS',
+        assigneeEmail:'pm@example.com',
+        createdBy:'pm@example.com',
+        createdAt:'2026-12-20T08:45:00Z',
+        updatedAt:'2026-12-20T09:10:00Z',
+      },
+      {
+        id:randomUUID(),
+        projectId:p1.id,
+        towerName:'Tower A',
+        floorNumber:4,
+        title:'Electrical conduit label mismatch',
+        description:'Update breaker map on riser shaft B.',
+        severity:'LOW',
+        status:'RESOLVED',
+        assigneeEmail:'se@example.com',
+        createdBy:'se@example.com',
+        createdAt:'2026-12-18T14:00:00Z',
+        updatedAt:'2026-12-19T16:00:00Z',
+      },
+    ];
+
+    this.comments=[
+      {
+        id:randomUUID(),
+        towerId:tA.id,
+        floorNumber:3,
+        authorName:'Priya SE',
+        authorEmail:'se@example.com',
+        authorRole:'SE',
+        body:'Concrete slump test passed on Floor 3 west wing; curing blankets applied.',
+        createdAt:'2026-12-20T10:30:00Z',
+      },
+      {
+        id:randomUUID(),
+        towerId:tA.id,
+        floorNumber:3,
+        authorName:'Sam PE',
+        authorEmail:'pe@example.com',
+        authorRole:'PE',
+        body:'Reviewed photos — good to proceed with shuttering inspection tomorrow.',
+        createdAt:'2026-12-20T12:10:00Z',
+      },
+    ];
+
     this.activityLogs=[
       {id:randomUUID(),actorEmail:'se@example.com',action:'Updated floor progress to 100%',towerName:'Tower A',floorNumber:2,status:'COMPLETED',createdAt:'2026-12-18T10:15:00Z'},
       {id:randomUUID(),actorEmail:'pe@example.com',action:'Verified slab reinforcement inspection',towerName:'Tower B',floorNumber:1,status:'APPROVED',createdAt:'2026-12-19T14:20:00Z'},
@@ -140,6 +268,7 @@ export class StoreService implements OnModuleInit {
     if(!proj) return;
     const projTowers=this.towers.filter((t)=>t.projectId===projectId);
     proj.towerCount=projTowers.length;
+    const criticalThreshold=this.settings.defaultRiskThreshold||25;
 
     let sum=0;
     let totalFloors=0;
@@ -147,13 +276,19 @@ export class StoreService implements OnModuleInit {
       const tFloors=this.floors.filter((f)=>f.towerId===t.id);
       const tAvg=tFloors.length?Math.round(tFloors.reduce((a,f)=>a+f.completionPercentage,0)/tFloors.length):0;
       t.progress=tAvg;
-      t.riskLevel=tAvg<25?2:tAvg<60?1:0;
+      t.riskLevel=tAvg<criticalThreshold?2:tAvg<60?1:0;
       sum+=tFloors.reduce((a,f)=>a+f.completionPercentage,0);
       totalFloors+=tFloors.length;
     }
 
     proj.progress=totalFloors?Math.round(sum/totalFloors):0;
     this.invalidateCache();
+  }
+
+  recalculateAllProjects(){
+    for(const p of this.projects){
+      this.recalculateProject(p.id);
+    }
   }
 
   addActivity(entry:Omit<ActivityLogRecord,'id'|'createdAt'>){
@@ -169,6 +304,10 @@ export class StoreService implements OnModuleInit {
       return null;
     }
     return this.dashboardCache.data as T;
+  }
+
+  hasValidCache():boolean{
+    return Boolean(this.dashboardCache&&Date.now()<=this.dashboardCache.expiresAt);
   }
 
   setCachedDashboard(data:unknown,ttlMs:number=300000){

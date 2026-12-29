@@ -1,5 +1,5 @@
 'use client';
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -15,11 +15,32 @@ interface AuthResponse {
   user:AuthUser;
 }
 
+interface PublicConfig {
+  maintenanceMode:boolean;
+  maintenanceMessage:string;
+  allowSelfRegistration:boolean;
+}
+
+const MINI_TOWERS=[
+  {name:'A',bars:[100,100,80,60]},
+  {name:'B',bars:[100,50,25,0]},
+  {name:'C',bars:[40,20,0,0]},
+  {name:'D',bars:[75,50,25,0]},
+  {name:'E',bars:[100,100,100,100]},
+];
+
 export default function LoginPage(){
   const router=useRouter();
   const setSession=useAuthStore((s)=>s.setSession);
   const [mode,setMode]=useState<'login'|'register'>('login');
   const [serverError,setServerError]=useState('');
+  const [pubCfg,setPubCfg]=useState<PublicConfig|null>(null);
+
+  useEffect(()=>{
+    apiRequest<PublicConfig>('/auth/public-config',{silentError:true})
+      .then((c)=>{if(c) setPubCfg(c);})
+      .catch(()=>{/* ignore */});
+  },[]);
 
   const loginForm=useForm<LoginFormValues>({
     resolver:zodResolver(loginSchema),
@@ -37,7 +58,7 @@ export default function LoginPage(){
       const data=await apiRequest<AuthResponse>('/auth/login',{method:'POST',body:values,skipAuthRetry:true});
       setSession(data.user,data.accessToken,data.refreshToken);
       toast.success(`Welcome back, ${data.user.name}`);
-      router.push('/dashboard');
+      router.push(data.user.role==='SA'?'/admin':'/dashboard');
     }catch(e){
       setServerError(e instanceof ApiError?e.message:'Login failed');
     }
@@ -57,34 +78,99 @@ export default function LoginPage(){
 
   const fillDemo=(email:string)=>{
     setMode('login');
+    setServerError('');
     loginForm.setValue('email',email);
     loginForm.setValue('password','Password123!');
   };
 
+  const regEnabled=pubCfg?pubCfg.allowSelfRegistration:true;
+
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-500 text-lg font-black text-slate-950">
+    <main className="mx-auto grid min-h-screen max-w-6xl items-center gap-8 px-4 py-6 lg:grid-cols-12">
+      {/* Architectural Studio Showcase Panel */}
+      <section className="hidden lg:col-span-6 lg:block bt-animate-in">
+        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-amber-300">
+          <span className="h-2 w-2 rounded-full bg-teal-400 bt-live-dot" />
+          BuildTrack Field OS • v2
+        </div>
+        <h1 className="text-3xl font-bold leading-tight tracking-tight text-white xl:text-4xl">
+          Structural intelligence for every floor, tower, and crew.
+        </h1>
+        <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-400">
+          Real-time SSE telemetry, snag tracking, resumable site evidence uploads, and a Super Admin control deck built for modern construction teams.
+        </p>
+
+        {/* Mini portfolio blueprint illustration (matches seeded 5-tower demo structure) */}
+        <div className="bt-panel bt-blueprint-frame mt-6 p-5">
+          <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-slate-400">
+            <span className="uppercase tracking-widest text-sky-400">Sample Tower Elevation</span>
+            <span>5 Towers • 20 Floors</span>
+          </div>
+          <div className="grid grid-cols-5 items-end gap-3">
+            {MINI_TOWERS.map((t)=>(
+              <div key={t.name} className="flex flex-col items-center gap-1.5">
+                <div className="flex w-full flex-col-reverse gap-1">
+                  {t.bars.map((pct,i)=>(
+                    <div key={i} className="h-4 w-full overflow-hidden rounded border border-white/10 bg-slate-900">
+                      <div
+                        className={`h-full ${pct>=100?'bg-teal-500/80':pct>=60?'bg-sky-500/75':pct>=25?'bg-amber-500/75':'bg-rose-500/70'}`}
+                        style={{width:`${pct}%`}}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <span className="font-mono text-[11px] text-slate-400">T-{t.name}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3 font-mono text-[10px] text-slate-400">
+            <span className="rounded border border-white/10 px-2 py-0.5">bcryptjs</span>
+            <span className="rounded border border-white/10 px-2 py-0.5">JWT + RBAC</span>
+            <span className="rounded border border-white/10 px-2 py-0.5">Live SSE</span>
+            <span className="rounded border border-white/10 px-2 py-0.5">Zod Safe-Storage</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Sign-in / Register Card */}
+      <section className="mx-auto w-full max-w-md lg:col-span-6 bt-animate-in">
+        <div className="mb-6 flex items-center justify-center gap-3 lg:hidden">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/40 bg-gradient-to-br from-amber-400 to-amber-600 text-sm font-black text-slate-950">
             BT
           </div>
-          <h1 className="text-2xl font-bold text-white">BuildTrack</h1>
-          <p className="mt-1 text-sm text-slate-400">Construction Progress Tracker — Secure Portal</p>
+          <div>
+            <h1 className="text-xl font-bold text-white">BuildTrack</h1>
+            <p className="font-mono text-[10px] uppercase tracking-widest text-amber-400">Field OS</p>
+          </div>
         </div>
 
+        {pubCfg?.maintenanceMode&&(
+          <div role="status" className="mb-4 rounded-xl border border-amber-500/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
+            {pubCfg.maintenanceMessage||'Platform is currently in maintenance mode.'}
+          </div>
+        )}
+
         <Card>
-          <div className="mb-5 grid grid-cols-2 rounded-lg bg-slate-950 p-1">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-white">{mode==='login'?'Sign in to workspace':'Create engineer account'}</h2>
+              <p className="text-xs text-slate-400">Verified against server JWT & RBAC policy</p>
+            </div>
+          </div>
+
+          <div className="mb-5 grid grid-cols-2 rounded-lg border border-white/10 bg-slate-950 p-1">
             <button
               type="button"
               onClick={()=>{setMode('login');setServerError('');}}
-              className={`rounded-md py-1.5 text-sm font-medium ${mode==='login'?'bg-slate-800 text-white':'text-slate-400'}`}
+              className={`rounded-md py-1.5 text-sm font-medium transition ${mode==='login'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-400 hover:text-white'}`}
             >
               Sign in
             </button>
             <button
               type="button"
+              disabled={!regEnabled}
               onClick={()=>{setMode('register');setServerError('');}}
-              className={`rounded-md py-1.5 text-sm font-medium ${mode==='register'?'bg-slate-800 text-white':'text-slate-400'}`}
+              className={`rounded-md py-1.5 text-sm font-medium transition disabled:opacity-40 ${mode==='register'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-400 hover:text-white'}`}
             >
               Register
             </button>
@@ -99,26 +185,28 @@ export default function LoginPage(){
           {mode==='login'?(
             <form onSubmit={loginForm.handleSubmit(onLogin)} className="space-y-4" noValidate>
               <div>
-                <label htmlFor="login-email" className="mb-1 block text-xs text-slate-300">Email</label>
+                <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-slate-300">Work Email</label>
                 <input
                   id="login-email"
                   type="email"
                   autoComplete="email"
+                  placeholder="name@example.com"
                   {...loginForm.register('email')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-amber-400"
                 />
                 {loginForm.formState.errors.email&&(
                   <p className="mt-1 text-xs text-rose-400">{loginForm.formState.errors.email.message}</p>
                 )}
               </div>
               <div>
-                <label htmlFor="login-password" className="mb-1 block text-xs text-slate-300">Password</label>
+                <label htmlFor="login-password" className="mb-1 block text-xs font-medium text-slate-300">Password</label>
                 <input
                   id="login-password"
                   type="password"
                   autoComplete="current-password"
+                  placeholder="Enter password"
                   {...loginForm.register('password')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-amber-400"
                 />
                 {loginForm.formState.errors.password&&(
                   <p className="mt-1 text-xs text-rose-400">{loginForm.formState.errors.password.message}</p>
@@ -127,91 +215,75 @@ export default function LoginPage(){
               <button
                 type="submit"
                 disabled={loginForm.formState.isSubmitting}
-                className="w-full rounded-lg bg-sky-500 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                className="w-full rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-sm font-bold text-slate-950 transition hover:from-amber-300 hover:to-amber-400 disabled:opacity-50"
               >
-                {loginForm.formState.isSubmitting?'Signing in...':'Sign in'}
+                {loginForm.formState.isSubmitting?'Authenticating...':'Enter Command Deck'}
               </button>
             </form>
           ):(
             <form onSubmit={regForm.handleSubmit(onRegister)} className="space-y-4" noValidate>
               <div>
                 <label htmlFor="reg-name" className="mb-1 block text-xs text-slate-300">Full Name</label>
-                <input
-                  id="reg-name"
-                  type="text"
-                  {...regForm.register('name')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
-                />
-                {regForm.formState.errors.name&&(
-                  <p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.name.message}</p>
-                )}
+                <input id="reg-name" type="text" {...regForm.register('name')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400" />
+                {regForm.formState.errors.name&&<p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.name.message}</p>}
               </div>
               <div>
                 <label htmlFor="reg-email" className="mb-1 block text-xs text-slate-300">Email</label>
-                <input
-                  id="reg-email"
-                  type="email"
-                  {...regForm.register('email')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
-                />
-                {regForm.formState.errors.email&&(
-                  <p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.email.message}</p>
-                )}
+                <input id="reg-email" type="email" {...regForm.register('email')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400" />
+                {regForm.formState.errors.email&&<p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.email.message}</p>}
               </div>
               <div>
                 <label htmlFor="reg-password" className="mb-1 block text-xs text-slate-300">Password</label>
-                <input
-                  id="reg-password"
-                  type="password"
-                  {...regForm.register('password')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
-                />
-                {regForm.formState.errors.password&&(
-                  <p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.password.message}</p>
-                )}
+                <input id="reg-password" type="password" {...regForm.register('password')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-amber-400" />
+                {regForm.formState.errors.password&&<p className="mt-1 text-xs text-rose-400">{regForm.formState.errors.password.message}</p>}
               </div>
               <div>
                 <label htmlFor="reg-role" className="mb-1 block text-xs text-slate-300">Role</label>
-                <select
-                  id="reg-role"
-                  {...regForm.register('role')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                >
+                <select id="reg-role" {...regForm.register('role')} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
                   <option value="SE">Site Engineer (SE)</option>
                   <option value="PE">Project Engineer (PE)</option>
                 </select>
               </div>
-              <button
-                type="submit"
-                disabled={regForm.formState.isSubmitting}
-                className="w-full rounded-lg bg-sky-500 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-              >
+              <button type="submit" disabled={regForm.formState.isSubmitting} className="w-full rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 py-2.5 text-sm font-bold text-slate-950 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50">
                 {regForm.formState.isSubmitting?'Creating...':'Create Account'}
               </button>
             </form>
           )}
 
-          <div className="mt-5 border-t border-slate-800 pt-4">
-            <p className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Demo Accounts</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="mt-6 border-t border-white/10 pt-4">
+            <p className="mb-2.5 font-mono text-[10px] uppercase tracking-widest text-slate-500">1-Click Role Fill</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={()=>fillDemo('sa@example.com')}
+                className="rounded-lg border border-purple-500/40 bg-purple-950/25 px-3 py-2 text-left transition hover:border-purple-400"
+              >
+                <p className="text-xs font-semibold text-purple-200">Super Admin</p>
+                <p className="font-mono text-[10px] text-purple-300/70">SA • Full</p>
+              </button>
               <button
                 type="button"
                 onClick={()=>fillDemo('pm@example.com')}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300 hover:border-sky-500"
+                className="rounded-lg border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-left transition hover:border-amber-400"
               >
-                Fill PM (Alex)
+                <p className="text-xs font-semibold text-amber-200">PM (Alex)</p>
+                <p className="font-mono text-[10px] text-amber-300/70">PM • Manage</p>
               </button>
               <button
                 type="button"
                 onClick={()=>fillDemo('se@example.com')}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-300 hover:border-emerald-500"
+                className="rounded-lg border border-teal-500/40 bg-teal-950/25 px-3 py-2 text-left transition hover:border-teal-400"
               >
-                Fill SE (Priya)
+                <p className="text-xs font-semibold text-teal-200">SE (Priya)</p>
+                <p className="font-mono text-[10px] text-teal-300/70">SE • Field</p>
               </button>
             </div>
+            {!regEnabled&&(
+              <p className="mt-2 text-[11px] text-amber-300">Self-registration is currently disabled by Super Admin.</p>
+            )}
           </div>
         </Card>
-      </div>
+      </section>
     </main>
   );
 }

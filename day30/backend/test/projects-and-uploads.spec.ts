@@ -5,6 +5,7 @@ import {StoreService} from '../src/modules/store.service';
 import {PiiSafeLogger} from '../src/common/pii-safe-logger';
 import {ProjectsService,NotificationListener} from '../src/modules/projects.module';
 import {UploadsService} from '../src/modules/uploads.module';
+import {RealtimeService} from '../src/modules/realtime.module';
 
 describe('ProjectsService & NotificationListener',()=>{
   let store:StoreService;
@@ -15,7 +16,7 @@ describe('ProjectsService & NotificationListener',()=>{
   beforeEach(async ()=>{
     const mod=await Test.createTestingModule({
       imports:[EventEmitterModule.forRoot()],
-      providers:[StoreService,PiiSafeLogger,ProjectsService,NotificationListener],
+      providers:[StoreService,PiiSafeLogger,RealtimeService,ProjectsService,NotificationListener],
     }).compile();
     await mod.init();
     store=mod.get(StoreService);
@@ -86,7 +87,7 @@ describe('UploadsService',()=>{
   beforeEach(async ()=>{
     const mod=await Test.createTestingModule({
       imports:[EventEmitterModule.forRoot()],
-      providers:[StoreService,PiiSafeLogger,UploadsService,NotificationListener],
+      providers:[StoreService,PiiSafeLogger,RealtimeService,UploadsService,NotificationListener],
     }).compile();
     await mod.init();
     store=mod.get(StoreService);

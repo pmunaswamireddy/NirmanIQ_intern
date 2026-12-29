@@ -1,16 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #070b14;
-  --surface: #0f172a;
-  --surface-2: #162036;
-  --border: #1e293b;
-  --text: #e2e8f0;
-  --muted: #94a3b8;
-  --accent: #38bdf8;
-  --ok: #10b981;
-  --warn: #f59e0b;
-  --danger: #f43f5e;
+  --bg: #080b10;
+  --surface: #0e131b;
+  --surface-elevated: #141b26;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text: #f3f4f6;
+  --muted: #8b95a5;
+  --amber: #f59e0b;
+  --teal: #14b8a6;
+  --cyan: #38bdf8;
+  --coral: #f43f5e;
+  --violet: #a78bfa;
+  --grid-dot: rgba(148, 163, 184, 0.11);
 }
 
 * {
@@ -18,12 +21,132 @@
 }
 
 html, body {
-  background: radial-gradient(circle at top right, #0f1b33 0%, var(--bg) 52%);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 85% -10%, rgba(245, 158, 11, 0.09), transparent 55%),
+    radial-gradient(ellipse 65% 45% at 10% 10%, rgba(20, 184, 166, 0.08), transparent 55%),
+    radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
   color: var(--text);
   min-height: 100vh;
   max-width: 100%;
   overflow-x: hidden;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature architectural panel (subtle, sharp, never generic AI neon) */
+.bt-panel {
+  background: linear-gradient(180deg, rgba(20, 27, 38, 0.88) 0%, rgba(13, 18, 26, 0.92) 100%);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 36px -22px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.bt-panel-interactive:hover {
+  border-color: rgba(245, 158, 11, 0.35);
+  transform: translateY(-2px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 22px 44px -20px rgba(0, 0, 0, 0.85);
+}
+
+.bt-blueprint-frame {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Light Blueprint Paper Theme */
+html.light, html.light body {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-elevated: #f8fafc;
+  --border-hairline: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --text: #0f172a;
+  --muted: #5b6676;
+  --grid-dot: rgba(15, 23, 42, 0.09);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 85% -10%, rgba(245, 158, 11, 0.12), transparent 55%),
+    radial-gradient(ellipse 65% 45% at 10% 10%, rgba(20, 184, 166, 0.10), transparent 55%),
+    radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+  color: var(--text);
+}
+
+html.light .bt-panel {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 12px 30px -18px rgba(15, 23, 42, 0.18);
+}
+
+html.light header {
+  background: rgba(255, 255, 255, 0.90) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+html.light .bg-slate-900\/80,
+html.light .bg-slate-950,
+html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-900 {
+  background-color: #ffffff !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-700,
+html.light .divide-slate-800\/80 > :not(:first-child),
+html.light .divide-slate-800 > :not(:first-child) {
+  border-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+html.light .text-white,
+html.light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-300,
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+
+html.light .bg-slate-800,
+html.light .hover\:bg-slate-800\/40:hover {
+  background-color: #f1f5f9 !important;
+}
+
+html.light input,
+html.light select,
+html.light textarea {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+@keyframes bt-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.bt-animate-in {
+  animation: bt-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bt-pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.55); }
+  50% { box-shadow: 0 0 0 5px rgba(20, 184, 166, 0); }
+}
+
+.bt-live-dot {
+  animation: bt-pulse-dot 2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -5,10 +5,12 @@ import {useParams} from 'next/navigation';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {apiRequest,ApiError} from '@/lib/api-client';
-import {updateFloorSchema} from '@/lib/schemas';
+import {updateFloorSchema,createCommentSchema} from '@/lib/schemas';
 import {AuthGate} from '@/components/AuthGate';
 import {Card,Badge,Skeleton,EmptyState} from '@/components/ui';
 import {ProgressBar} from '@/components/ProgressBar';
+import {ProgressRing} from '@/components/ProgressRing';
+import {TowerBlueprintView} from '@/components/TowerBlueprintView';
 
 interface FloorItem {
   id:string;
@@ -28,12 +30,26 @@ interface TowerDetail {
   floors:FloorItem[];
 }
 
+interface CommentItem {
+  id:string;
+  floorNumber:number|null;
+  authorName:string;
+  authorRole:string;
+  body:string;
+  createdAt:string;
+}
+
+const PRESETS=[0,25,50,75,100];
+
 export default function TowerDetailPage(){
   const params=useParams();
   const projectId=String(params?.id||'');
   const towerId=String(params?.towerId||'');
   const qc=useQueryClient();
+  const [selectedFloorId,setSelectedFloorId]=useState<string|null>(null);
   const [drafts,setDrafts]=useState<Record<string,string>>({});
+  const [commentBody,setCommentBody]=useState('');
+  const [commentFloor,setCommentFloor]=useState('');
 
   const query=useQuery({
     queryKey:['tower',towerId],
@@ -41,11 +57,17 @@ export default function TowerDetailPage(){
     enabled:Boolean(towerId),
   });
 
+  const commentsQuery=useQuery({
+    queryKey:['comments',towerId],
+    queryFn:()=>apiRequest<CommentItem[]>(`/towers/${towerId}/comments`),
+    enabled:Boolean(towerId),
+  });
+
   const updateMut=useMutation({
     mutationFn:({floorId,pct}:{floorId:string;pct:number})=>
       apiRequest(`/floors/${floorId}/progress`,{method:'PATCH',body:{completionPercentage:pct}}),
     onSuccess:()=>{
-      toast.success('Floor progress updated — project average recalculated');
+      toast.success('Floor progress updated — portfolio recalculated');
       qc.invalidateQueries({queryKey:['tower',towerId]});
       qc.invalidateQueries({queryKey:['project',projectId]});
       qc.invalidateQueries({queryKey:['projects']});
@@ -55,20 +77,48 @@ export default function TowerDetailPage(){
     onError:(err)=>toast.error(err instanceof ApiError?err.message:'Update failed'),
   });
 
-  const submitFloor=(floor:FloorItem)=>{
-    const raw=drafts[floor.id]??String(floor.completionPercentage);
+  const commentMut=useMutation({
+    mutationFn:(payload:{body:string;floorNumber?:number})=>
+      apiRequest(`/towers/${towerId}/comments`,{method:'POST',body:payload}),
+    onSuccess:()=>{
+      setCommentBody('');
+      setCommentFloor('');
+      toast.success('Note posted');
+      qc.invalidateQueries({queryKey:['comments',towerId]});
+    },
+    onError:(err)=>toast.error(err instanceof ApiError?err.message:'Comment failed'),
+  });
+
+  const submitFloor=(floor:FloorItem,overridePct?:number)=>{
+    const raw=overridePct!==undefined?String(overridePct):(drafts[floor.id]??String(floor.completionPercentage));
     const parsed=updateFloorSchema.safeParse({completionPercentage:raw});
     if(!parsed.success){
       toast.error(parsed.error.issues[0]?.message||'Enter a value between 0 and 100');
       return;
     }
+    setDrafts((d)=>({...d,[floor.id]:String(parsed.data.completionPercentage)}));
     updateMut.mutate({floorId:floor.id,pct:parsed.data.completionPercentage});
   };
+
+  const submitComment=(e:React.FormEvent)=>{
+    e.preventDefault();
+    const payload=commentFloor?{body:commentBody,floorNumber:Number(commentFloor)}:{body:commentBody};
+    const parsed=createCommentSchema.safeParse(payload);
+    if(!parsed.success){
+      toast.error(parsed.error.issues[0]?.message||'Invalid comment');
+      return;
+    }
+    commentMut.mutate(parsed.data);
+  };
+
+  const floors=query.data?.floors||[];
+  const activeFloor=floors.find((f)=>f.id===selectedFloorId)||floors[0]||null;
+  const activeDraft=activeFloor?Number(drafts[activeFloor.id]??activeFloor.completionPercentage):0;
 
   return (
     <AuthGate>
       <div className="mb-4">
-        <Link href={`/projects/${projectId}`} className="text-xs text-sky-400 hover:underline">← Back to Project</Link>
+        <Link href={`/projects/${projectId}`} className="text-xs text-amber-400 hover:underline">← Back to Project</Link>
       </div>
 
       {query.isLoading?(
@@ -76,53 +126,157 @@ export default function TowerDetailPage(){
       ):query.isError||!query.data?(
         <EmptyState title="Tower not found" description="Unable to load tower floors." />
       ):(
-        <div className="space-y-6">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs text-slate-400">{query.data.projectName}</p>
-                <h1 className="text-2xl font-bold text-white">{query.data.name}</h1>
+        <div className="space-y-6 bt-animate-in">
+          <Card className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-widest text-sky-400">{query.data.projectName}</p>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">{query.data.name}</h1>
+              <div className="mt-2 flex items-center gap-2">
+                <Badge
+                  label={query.data.riskLevel===2?'Critical Risk':query.data.riskLevel===1?'At Risk':'On Track'}
+                  tone={query.data.riskLevel===2?'rose':query.data.riskLevel===1?'amber':'emerald'}
+                />
+                <Badge label={`${floors.length} Floors`} tone="slate" />
               </div>
-              <Badge
-                label={query.data.riskLevel===2?'Critical':query.data.riskLevel===1?'At Risk':'On Track'}
-                tone={query.data.riskLevel===2?'rose':query.data.riskLevel===1?'amber':'emerald'}
-              />
             </div>
-            <div className="mt-4 max-w-md">
-              <ProgressBar value={query.data.progress} label="Tower Average Progress" />
-            </div>
+            <ProgressRing value={query.data.progress} size={96} stroke={8} label="Tower" />
           </Card>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            {query.data.floors.map((f)=>(
-              <Card key={f.id}>
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="font-semibold text-white">Floor {f.floorNumber}</h2>
-                  <Badge label={f.status} tone={f.status==='COMPLETED'?'emerald':f.status==='IN_PROGRESS'?'sky':'slate'} />
+          {/* Interactive Blueprint Elevation + Floor Inspector */}
+          <div className="grid gap-5 lg:grid-cols-12">
+            <Card className="lg:col-span-5">
+              <TowerBlueprintView
+                towerName={query.data.name}
+                floors={floors}
+                selectedFloorId={activeFloor?.id||null}
+                onSelect={(id)=>setSelectedFloorId(id)}
+              />
+            </Card>
+
+            <Card className="flex flex-col justify-between lg:col-span-7">
+              {activeFloor?(
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-amber-400">Selected Level</p>
+                      <h2 className="text-xl font-bold text-white">Floor {activeFloor.floorNumber}</h2>
+                    </div>
+                    <Badge
+                      label={activeFloor.status}
+                      tone={activeFloor.status==='COMPLETED'?'emerald':activeFloor.status==='IN_PROGRESS'?'sky':'slate'}
+                    />
+                  </div>
+
+                  <ProgressBar value={activeDraft} label="Preview Completion" />
+
+                  <div>
+                    <label htmlFor="floor-slider" className="mb-2 block text-xs text-slate-400">
+                      Drag slider to adjust completion %
+                    </label>
+                    <input
+                      id="floor-slider"
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Number.isFinite(activeDraft)?activeDraft:0}
+                      onChange={(e)=>setDrafts((d)=>({...d,[activeFloor.id]:e.target.value}))}
+                      className="w-full accent-amber-500"
+                    />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {PRESETS.map((p)=>(
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={()=>submitFloor(activeFloor,p)}
+                          disabled={updateMut.isPending}
+                          className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+                            activeFloor.completionPercentage===p
+                              ?'border-amber-400 bg-amber-500/20 text-amber-300'
+                              :'border-slate-700 bg-slate-950 text-slate-300 hover:border-amber-400/50'
+                          }`}
+                        >
+                          {p}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      aria-label={`Floor ${activeFloor.floorNumber} progress`}
+                      value={drafts[activeFloor.id]??String(activeFloor.completionPercentage)}
+                      onChange={(e)=>setDrafts((d)=>({...d,[activeFloor.id]:e.target.value}))}
+                      className="w-24 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={updateMut.isPending}
+                      onClick={()=>submitFloor(activeFloor)}
+                      className="rounded-lg bg-teal-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+                    >
+                      Save Floor Progress
+                    </button>
+                    <span className="text-[11px] text-slate-500">
+                      Updated {new Date(activeFloor.updatedAt).toLocaleString()}
+                    </span>
+                  </div>
                 </div>
-                <ProgressBar value={f.completionPercentage} />
-                <div className="mt-4 flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    aria-label={`Floor ${f.floorNumber} progress`}
-                    value={drafts[f.id]??String(f.completionPercentage)}
-                    onChange={(e)=>setDrafts((d)=>({...d,[f.id]:e.target.value}))}
-                    className="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-sm text-white"
-                  />
-                  <button
-                    type="button"
-                    disabled={updateMut.isPending}
-                    onClick={()=>submitFloor(f)}
-                    className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                  >
-                    Update Progress
-                  </button>
-                </div>
-              </Card>
-            ))}
+              ):(
+                <p className="text-sm text-slate-400">Select a floor from the elevation view.</p>
+              )}
+            </Card>
           </div>
+
+          <Card>
+            <h2 className="mb-3 text-base font-semibold text-white">Site Discussion & Inspection Notes</h2>
+            <div className="mb-4 space-y-2.5">
+              {!commentsQuery.data?.length?(
+                <p className="text-xs text-slate-500">No notes yet. Share curing updates, inspection status, or blockers.</p>
+              ):commentsQuery.data.map((c)=>(
+                <div key={c.id} className="rounded-lg border border-white/10 bg-slate-950/70 p-3">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-white">{c.authorName}</span>
+                      <Badge label={c.authorRole} tone={c.authorRole==='SA'?'purple':c.authorRole==='PM'?'sky':'emerald'} />
+                      {c.floorNumber&&<span className="font-mono text-slate-400">F{String(c.floorNumber).padStart(2,'0')}</span>}
+                    </div>
+                    <span className="text-[11px] text-slate-500">{new Date(c.createdAt).toLocaleString()}</span>
+                  </div>
+                  <p className="text-sm text-slate-300">{c.body}</p>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={submitComment} className="flex flex-wrap gap-2">
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={commentFloor}
+                onChange={(e)=>setCommentFloor(e.target.value)}
+                placeholder="Floor #"
+                className="w-24 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              />
+              <input
+                type="text"
+                value={commentBody}
+                onChange={(e)=>setCommentBody(e.target.value)}
+                placeholder="Post an inspection note or update..."
+                className="min-w-[200px] flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              />
+              <button
+                type="submit"
+                disabled={commentMut.isPending}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              >
+                Post Note
+              </button>
+            </form>
+          </Card>
         </div>
       )}
     </AuthGate>

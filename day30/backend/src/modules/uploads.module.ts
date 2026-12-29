@@ -10,10 +10,10 @@ import {Type} from 'class-transformer';
 import {randomUUID} from 'node:crypto';
 import * as path from 'node:path';
 import {StoreService,UploadRecord} from './store.service';
+import {RealtimeService} from './realtime.module';
 import {Roles,CurrentUser,AuthUser} from '../common/security';
 import {sanitizeFilename} from '../common/http-infra';
 
-const MAX_VIDEO_BYTES=15*1024*1024;
 const MAX_EVIDENCE_BYTES=10*1024*1024;
 const ALLOWED_MIME:Record<'video'|'evidence',string[]>={
   video:['video/mp4','video/webm'],
@@ -41,7 +41,7 @@ export class InitUploadDto {
   @Type(()=>Number)
   @IsInt()
   @Min(1)
-  @Max(MAX_VIDEO_BYTES)
+  @Max(100*1024*1024)
   totalSize!:number;
 }
 
@@ -52,15 +52,18 @@ export class UploadsService {
   constructor(
     private readonly store:StoreService,
     private readonly events:EventEmitter2,
+    private readonly realtime:RealtimeService,
   ) {
     this.chunkDelayMs=process.env.NODE_ENV==='test'?5:40;
   }
 
-  initUpload(projectId:string,dto:InitUploadDto){
+  initUpload(projectId:string,dto:InitUploadDto,actor?:AuthUser){
+    this.store.assertWritable(actor);
     if(!this.store.projects.some((p)=>p.id===projectId)){
       throw new NotFoundException('Project not found');
     }
-    const maxBytes=dto.kind==='video'?MAX_VIDEO_BYTES:MAX_EVIDENCE_BYTES;
+    const adminMaxBytes=(this.store.settings.maxUploadMb||15)*1024*1024;
+    const maxBytes=dto.kind==='video'?adminMaxBytes:Math.min(MAX_EVIDENCE_BYTES,adminMaxBytes);
     if(dto.totalSize>maxBytes){
       throw new BadRequestException(`File exceeds ${dto.kind} limit of ${maxBytes} bytes`);
     }
@@ -98,6 +101,7 @@ export class UploadsService {
     chunkBytes:number,
     actor:AuthUser,
   ){
+    this.store.assertWritable(actor);
     const rec=this.store.uploads.get(uploadId);
     if(!rec||rec.projectId!==projectId){
       throw new NotFoundException('Upload session not found');
@@ -134,6 +138,7 @@ export class UploadsService {
       if(!target) return;
       target.status='processed';
       target.thumbnailUrl=`${target.storageUrl}.thumb.png`;
+      this.realtime.publish('evidence.processed',`Evidence ready: ${target.filename}`,{projectId:target.projectId});
     },this.chunkDelayMs);
   }
 
@@ -160,8 +165,8 @@ export class UploadsController {
   @Post('projects/:id/evidence/upload')
   @Roles('SE')
   @ApiOperation({summary:'Initialize a tus.io-style resumable upload session'})
-  init(@Param('id') id:string,@Body() dto:InitUploadDto){
-    return this.svc.initUpload(id,dto);
+  init(@Param('id') id:string,@Body() dto:InitUploadDto,@CurrentUser() user:AuthUser){
+    return this.svc.initUpload(id,dto,user);
   }
 
   @Throttle({default:{limit:50,ttl:60000}})

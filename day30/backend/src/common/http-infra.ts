@@ -35,6 +35,18 @@ export function escapeHtml(raw:string):string{
     .replace(/'/g,'&#39;');
 }
 
+// Defend against CSV formula injection in Excel / Google Sheets (=, +, -, @)
+export function escapeCsvCell(raw:unknown):string{
+  let str=String(raw??'').replace(/\r?\n/g,' ');
+  if(/^[=+\-@\t]/.test(str)){
+    str=`'${str}`;
+  }
+  if(str.includes(',')||str.includes('"')){
+    str=`"${str.replace(/"/g,'""')}"`;
+  }
+  return str;
+}
+
 // Strip path traversal (../), null bytes, and special shell characters
 export function sanitizeFilename(raw:string):string{
   const base=path.basename(String(raw||'').replace(/\\/g,'/').replace(/\0/g,''));

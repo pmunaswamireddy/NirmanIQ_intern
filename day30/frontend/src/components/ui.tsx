@@ -3,23 +3,26 @@ import React,{useState} from 'react';
 import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
 import {useAuthStore} from '@/stores/auth.store';
+import {useUiStore} from '@/stores/ui.store';
 import {apiRequest} from '@/lib/api-client';
+import {hasMinRole} from '@/lib/schemas';
 import {toast} from 'sonner';
 
-export function Card({children,className=''}:{children:React.ReactNode;className?:string}){
+export function Card({children,className='',interactive=false}:{children:React.ReactNode;className?:string;interactive?:boolean}){
   return (
-    <div className={`min-w-0 rounded-xl border border-slate-800 bg-slate-900/80 p-4 shadow-sm backdrop-blur sm:p-5 ${className}`}>
+    <div className={`min-w-0 bt-panel ${interactive?'bt-panel-interactive':''} p-4 sm:p-5 ${className}`}>
       {children}
     </div>
   );
 }
 
-export function Badge({label,tone='slate'}:{label:string;tone?:'emerald'|'sky'|'amber'|'rose'|'slate'}){
+export function Badge({label,tone='slate'}:{label:string;tone?:'emerald'|'sky'|'amber'|'rose'|'purple'|'slate'}){
   const styles:Record<string,string>={
     emerald:'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     sky:'border-sky-500/30 bg-sky-500/10 text-sky-300',
     amber:'border-amber-500/30 bg-amber-500/10 text-amber-300',
     rose:'border-rose-500/30 bg-rose-500/10 text-rose-300',
+    purple:'border-purple-500/30 bg-purple-500/10 text-purple-300',
     slate:'border-slate-700 bg-slate-800 text-slate-300',
   };
   return (
@@ -48,12 +51,26 @@ export function Navbar(){
   const router=useRouter();
   const user=useAuthStore((s)=>s.user);
   const logout=useAuthStore((s)=>s.logout);
+  const isSuperAdmin=hasMinRole(user,'SA');
+
+  const theme=useUiStore((s)=>s.theme);
+  const toggleTheme=useUiStore((s)=>s.toggleTheme);
+  const liveConnected=useUiStore((s)=>s.liveConnected);
+  const setPaletteOpen=useUiStore((s)=>s.setPaletteOpen);
+  const notifications=useUiStore((s)=>s.notifications);
+  const markAllRead=useUiStore((s)=>s.markAllRead);
+  const clearNotifications=useUiStore((s)=>s.clearNotifications);
+
   const [menuOpen,setMenuOpen]=useState(false);
+  const [notifOpen,setNotifOpen]=useState(false);
+  const unread=notifications.filter((n)=>!n.read).length;
 
   const links=[
     {href:'/dashboard',label:'Dashboard'},
     {href:'/projects',label:'Projects'},
+    {href:'/issues',label:'Issues'},
     {href:'/activity',label:'Activity'},
+    ...(isSuperAdmin?[{href:'/admin',label:'Admin'}]:[]),
   ];
 
   const handleLogout=async ()=>{
@@ -70,18 +87,23 @@ export function Navbar(){
 
   return (
     <header className="sticky top-0 z-30 w-full border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:gap-4">
-        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2 text-sm font-bold tracking-wide text-white">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500 text-xs font-black text-slate-950">BT</span>
-            <span>BuildTrack</span>
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-3 lg:gap-5">
+          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 text-sm font-bold tracking-tight text-white">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-400/40 bg-gradient-to-br from-amber-400 to-amber-600 text-xs font-black text-slate-950 shadow-sm">
+              BT
+            </span>
+            <span className="flex flex-col leading-none">
+              <span className="text-sm font-bold tracking-tight">BuildTrack</span>
+              <span className="font-mono text-[9px] font-medium uppercase tracking-widest text-amber-400/90">Field OS</span>
+            </span>
           </Link>
-          <nav className="hidden items-center gap-1 sm:flex" aria-label="Main navigation">
+          <nav className="hidden items-center gap-0.5 md:flex" aria-label="Main navigation">
             {links.map((l)=>(
               <Link
                 key={l.href}
                 href={l.href}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition ${
+                className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition ${
                   pathname?.startsWith(l.href)
                     ?'bg-slate-800 font-medium text-sky-300'
                     :'text-slate-400 hover:bg-slate-900 hover:text-white'
@@ -93,27 +115,95 @@ export function Navbar(){
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {user?(
             <>
-              <div className="hidden text-right md:block">
-                <p className="text-xs font-medium text-slate-200">{user.name}</p>
-                <p className="text-[11px] text-slate-400">{user.email}</p>
+              <span
+                title={liveConnected?'Real-time SSE connected':'Connecting to live stream'}
+                className="hidden items-center gap-1.5 rounded-full border border-slate-800 px-2 py-1 text-[10px] font-medium text-slate-400 lg:inline-flex"
+              >
+                <span className={`h-2 w-2 rounded-full ${liveConnected?'bg-teal-400 bt-live-dot':'bg-slate-600'}`} />
+                {liveConnected?'Live':'Sync'}
+              </span>
+
+              <button
+                type="button"
+                onClick={()=>setPaletteOpen(true)}
+                aria-label="Open command palette"
+                className="hidden items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800 sm:inline-flex"
+              >
+                <span>Search</span>
+                <kbd className="rounded border border-slate-700 px-1 text-[10px] text-slate-400">Ctrl+K</kbd>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle color theme"
+                title={`Switch to ${theme==='dark'?'light':'dark'} mode`}
+                className="rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+              >
+                {theme==='dark'?'Light':'Dark'}
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Notifications"
+                  onClick={()=>{setNotifOpen((v)=>!v);if(!notifOpen) markAllRead();}}
+                  className="relative rounded-lg border border-slate-700 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+                >
+                  Bell
+                  {unread>0&&(
+                    <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                      {unread}
+                    </span>
+                  )}
+                </button>
+                {notifOpen&&(
+                  <div className="absolute right-0 mt-2 w-72 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-xs">
+                      <span className="font-semibold text-white">Live Notifications</span>
+                      <button type="button" onClick={clearNotifications} className="text-slate-400 hover:text-white">Clear</button>
+                    </div>
+                    <ul className="max-h-64 overflow-y-auto divide-y divide-slate-800">
+                      {notifications.length===0?(
+                        <li className="px-3 py-5 text-center text-xs text-slate-500">No live events yet.</li>
+                      ):notifications.map((n)=>(
+                        <li key={n.id}>
+                          <Link
+                            href={n.href||'/activity'}
+                            onClick={()=>setNotifOpen(false)}
+                            className="block px-3 py-2 text-xs hover:bg-slate-800/60"
+                          >
+                            <p className="text-slate-200">{n.message}</p>
+                            <p className="mt-0.5 text-[10px] text-slate-500">{new Date(n.timestamp).toLocaleTimeString()}</p>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-              <Badge label={user.role} tone={user.role==='PM'||user.role==='SA'?'sky':'emerald'} />
+
+              <Link href="/profile" className="hidden items-center gap-1.5 md:inline-flex">
+                <Badge label={user.role} tone={user.role==='SA'?'purple':user.role==='PM'?'sky':'emerald'} />
+              </Link>
+
               <button
                 type="button"
                 onClick={handleLogout}
-                className="whitespace-nowrap rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 sm:px-3"
+                className="whitespace-nowrap rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
               >
                 Sign out
               </button>
+
               <button
                 type="button"
                 aria-label="Toggle navigation menu"
                 aria-expanded={menuOpen}
                 onClick={()=>setMenuOpen((v)=>!v)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 sm:hidden"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 md:hidden"
               >
                 {menuOpen?(
                   <span className="text-base leading-none">×</span>
@@ -138,9 +228,12 @@ export function Navbar(){
       </div>
 
       {user&&menuOpen&&(
-        <nav aria-label="Mobile navigation" className="border-t border-slate-800 bg-slate-950 px-4 py-3 sm:hidden">
-          <div className="mb-2 border-b border-slate-800 pb-2 text-xs text-slate-400">
-            <span className="font-medium text-slate-200">{user.name}</span> ({user.email})
+        <nav aria-label="Mobile navigation" className="border-t border-slate-800 bg-slate-950 px-4 py-3 md:hidden">
+          <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2 text-xs text-slate-400">
+            <div>
+              <span className="font-medium text-slate-200">{user.name}</span> ({user.email})
+            </div>
+            <Badge label={user.role} tone={user.role==='SA'?'purple':user.role==='PM'?'sky':'emerald'} />
           </div>
           <div className="flex flex-col gap-1">
             {links.map((l)=>(
@@ -157,6 +250,13 @@ export function Navbar(){
                 {l.label}
               </Link>
             ))}
+            <Link
+              href="/profile"
+              onClick={()=>setMenuOpen(false)}
+              className="rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-900 hover:text-white"
+            >
+              Profile & Security
+            </Link>
           </div>
         </nav>
       )}

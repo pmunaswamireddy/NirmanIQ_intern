@@ -4,6 +4,8 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {Toaster} from 'sonner';
 import {ErrorBoundary} from './ErrorBoundary';
 import {GlobalErrorGuard} from './GlobalErrorGuard';
+import {RealtimeBridge} from './RealtimeBridge';
+import {CommandPalette} from './CommandPalette';
 
 export function Providers({children}:{children:React.ReactNode}){
   const [client]=useState(()=>new QueryClient({
@@ -20,6 +22,8 @@ export function Providers({children}:{children:React.ReactNode}){
     <ErrorBoundary fallbackTitle="BuildTrack encountered a rendering error">
       <QueryClientProvider client={client}>
         <GlobalErrorGuard>
+          <RealtimeBridge />
+          <CommandPalette />
           {children}
           <Toaster richColors position="top-right" theme="dark" />
         </GlobalErrorGuard>

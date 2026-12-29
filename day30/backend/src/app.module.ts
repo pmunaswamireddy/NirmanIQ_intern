@@ -6,7 +6,9 @@ import {JwtModule} from '@nestjs/jwt';
 import {ThrottlerModule,ThrottlerGuard} from '@nestjs/throttler';
 import {randomBytes} from 'node:crypto';
 import {CoreModule} from './modules/store.module';
+import {RealtimeModule} from './modules/realtime.module';
 import {AuthModule} from './modules/auth.module';
+import {AdminModule} from './modules/admin.module';
 import {ProjectsModule} from './modules/projects.module';
 import {UploadsModule} from './modules/uploads.module';
 import {HealthModule} from './modules/health.module';
@@ -34,7 +36,9 @@ const devEphemeralSecret=randomBytes(32).toString('hex');
       }),
     }),
     CoreModule,
+    RealtimeModule,
     AuthModule,
+    AdminModule,
     ProjectsModule,
     UploadsModule,
     HealthModule,

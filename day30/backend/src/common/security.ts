@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import {Reflector} from '@nestjs/core';
 import {JwtService} from '@nestjs/jwt';
+import {StoreService} from '../modules/store.service';
 
 export type RoleCode='SA'|'TA'|'PD'|'CXO'|'PM'|'PE'|'SE';
 
@@ -39,6 +40,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly reflector:Reflector,
     private readonly jwtService:JwtService,
+    private readonly store:StoreService,
   ) {}
 
   canActivate(ctx:ExecutionContext):boolean{
@@ -59,24 +61,44 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Authentication token required');
     }
 
+    let payload:Record<string,unknown>;
     try{
-      const payload=this.jwtService.verify(token);
-      if(!payload||typeof payload.sub!=='string'||!ROLE_RANK[payload.role as RoleCode]){
-        throw new UnauthorizedException('Invalid token claims');
+      payload=this.jwtService.verify(token) as Record<string,unknown>;
+    }catch(e){
+      throw new UnauthorizedException('Invalid or expired authentication token');
+    }
+
+    if(!payload||typeof payload.sub!=='string'||!ROLE_RANK[payload.role as RoleCode]){
+      throw new UnauthorizedException('Invalid token claims');
+    }
+    if(payload.type==='refresh'){
+      throw new UnauthorizedException('Refresh token cannot be used as access token');
+    }
+    if(payload.type==='sse'){
+      throw new UnauthorizedException('Stream ticket cannot be used as access token');
+    }
+
+    // Check live user record so role edits or suspensions take effect immediately
+    const live=this.store.users.find((u)=>u.id===payload.sub);
+    if(live){
+      if(!live.active){
+        throw new ForbiddenException('Account has been suspended by an administrator');
       }
-      if(payload.type==='refresh'){
-        throw new UnauthorizedException('Refresh token cannot be used as access token');
-      }
+      req.user={
+        id:live.id,
+        name:live.name,
+        email:live.email,
+        role:live.role,
+      };
+    }else{
       req.user={
         id:payload.sub,
         name:String(payload.name||''),
         email:String(payload.email||''),
         role:payload.role as RoleCode,
       };
-      return true;
-    }catch(e){
-      throw new UnauthorizedException('Invalid or expired authentication token');
     }
+    return true;
   }
 }
 

@@ -6,6 +6,10 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(150) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'SE',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  last_login_at TIMESTAMPTZ,
+  failed_logins INT NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -35,6 +39,43 @@ CREATE TABLE IF NOT EXISTS floors (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS site_issues (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  tower_name VARCHAR(60),
+  floor_number INT,
+  title VARCHAR(120) NOT NULL,
+  description TEXT NOT NULL,
+  severity VARCHAR(20) NOT NULL DEFAULT 'MEDIUM',
+  status VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+  assignee_email VARCHAR(150) NOT NULL,
+  created_by VARCHAR(150) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS floor_comments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tower_id UUID NOT NULL REFERENCES towers(id) ON DELETE CASCADE,
+  floor_number INT,
+  author_name VARCHAR(120) NOT NULL,
+  author_email VARCHAR(150) NOT NULL,
+  author_role VARCHAR(20) NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS platform_settings (
+  id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  maintenance_message VARCHAR(240) NOT NULL DEFAULT '',
+  allow_self_registration BOOLEAN NOT NULL DEFAULT TRUE,
+  max_upload_mb INT NOT NULL DEFAULT 15,
+  lockout_threshold INT NOT NULL DEFAULT 5,
+  default_risk_threshold INT NOT NULL DEFAULT 25,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS evidence_uploads (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -60,4 +101,6 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 CREATE INDEX IF NOT EXISTS idx_projects_status_created ON projects(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_towers_project ON towers(project_id);
 CREATE INDEX IF NOT EXISTS idx_floors_tower ON floors(tower_id, floor_number);
+CREATE INDEX IF NOT EXISTS idx_issues_project_status ON site_issues(project_id, status);
+CREATE INDEX IF NOT EXISTS idx_comments_tower ON floor_comments(tower_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_logs_created ON activity_logs(created_at DESC);

@@ -18,3 +18,10 @@ Every attack below is actively defended in code and verified by automated Jest/S
 | 12 | Brute-force login burst | Credential stuffing | `ThrottlerGuard` (`5/min` on auth endpoints, `50/min` uploads, `100/min` default) returns `429` | `app.e2e-spec.ts` |
 | 13 | PII leak in server logs | Emails, phones, tokens written to stdout | `PiiSafeLogger` masks emails, phones, Bearer tokens, passwords, and labeled names | `security-and-auth.spec.ts` |
 | 14 | Non-JSON `502` HTML error or offline network | `res.json()` throws SyntaxError and crashes UI | `safeParseJson` inside `api-client.ts` + Sonner error toasts + `ErrorBoundary` + global listeners | `api-client.test.ts` |
+| 15 | `PM` or `SE` calls `/admin/*` endpoints directly | Privilege escalation to Super Admin | `@Roles('SA')` on `AdminController` returns `403 Forbidden` | `admin-and-collab.spec.ts` |
+| 16 | Suspended user reuses existing valid 1-hour JWT | Continued access until token expiry | `JwtAuthGuard` checks live `store.users` `active` flag on every request → immediate `403` | `admin-and-collab.spec.ts` |
+| 17 | `SA` tries to demote or suspend own / last active `SA` | Platform lockout | `AdminService` blocks self-demotion, self-suspension, and last-SA removal with `400` | `admin-and-collab.spec.ts` |
+| 18 | SSE ticket reused as REST Bearer access token | Long-lived token leaked in URL or token confusion | Short-lived `2m` `type: 'sse'` ticket rejected by `JwtAuthGuard` (`401`) on REST routes | `admin-and-collab.spec.ts` |
+| 19 | Excel CSV formula injection (`=CMD(...)`, `+1+1`) | Spreadsheet macro execution on export | `escapeCsvCell()` prefixes leading `= + - @ \t` with `'` on project & audit CSV downloads | `admin-and-collab.spec.ts` |
+| 20 | Write request during Maintenance Mode by `PM`/`SE` | Conflicting edits during upgrade window | `store.assertWritable(actor)` blocks non-`SA` mutations with `503 Service Unavailable` | `admin-and-collab.spec.ts` |
+| 21 | Repeated wrong-password brute force | Account guessing | Configurable `lockoutThreshold` (`5` default) locks account for 15 min (`423 Locked`), unlockable by `SA` | `auth.module.ts` |

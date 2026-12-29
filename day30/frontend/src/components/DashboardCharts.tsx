@@ -1,7 +1,7 @@
 'use client';
 import React,{useState} from 'react';
 import {
-  ResponsiveContainer,LineChart,Line,XAxis,YAxis,Tooltip,CartesianGrid,
+  ResponsiveContainer,AreaChart,Area,XAxis,YAxis,Tooltip,CartesianGrid,
   BarChart,Bar,Cell,
 } from 'recharts';
 import {Card} from './ui';
@@ -30,7 +30,7 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
     return t.riskLevel===0;
   });
 
-  const barColor=(risk:0|1|2)=>risk===2?'#f43f5e':risk===1?'#f59e0b':'#10b981';
+  const barColor=(risk:0|1|2)=>risk===2?'#f43f5e':risk===1?'#f59e0b':'#14b8a6';
 
   return (
     <div className="grid min-w-0 gap-5 lg:grid-cols-2">
@@ -38,20 +38,31 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
         <Card className="overflow-hidden">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-white">Planned vs Actual Progress</h3>
-              <p className="text-xs text-slate-400">8-week cumulative site completion</p>
+              <p className="font-mono text-[10px] uppercase tracking-widest text-amber-400">Schedule Velocity</p>
+              <h3 className="text-sm font-semibold text-white">Planned vs Actual Completion</h3>
             </div>
+            <span className="rounded-md border border-slate-700/80 px-2 py-0.5 font-mono text-[10px] text-slate-400">8 WK</span>
           </div>
           <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trend} margin={{top:8,right:8,left:-16,bottom:0}}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="week" stroke="#94a3b8" fontSize={12} />
-                <YAxis domain={[0,100]} stroke="#94a3b8" fontSize={12} tickFormatter={(v)=>`${v}%`} />
-                <Tooltip contentStyle={{background:'#0f172a',border:'1px solid #1e293b',color:'#e2e8f0'}} />
-                <Line type="monotone" dataKey="planned" name="Planned %" stroke="#38bdf8" strokeDasharray="5 5" strokeWidth={2} />
-                <Line type="monotone" dataKey="actual" name="Actual %" stroke="#10b981" strokeWidth={2.5} />
-              </LineChart>
+              <AreaChart data={trend} margin={{top:8,right:8,left:-16,bottom:0}}>
+                <defs>
+                  <linearGradient id="btActualFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="#14b8a6" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="btPlannedFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#38bdf8" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" />
+                <XAxis dataKey="week" stroke="#8b95a5" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis domain={[0,100]} stroke="#8b95a5" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v)=>`${v}%`} />
+                <Tooltip contentStyle={{background:'#0e131b',border:'1px solid rgba(255,255,255,0.12)',borderRadius:'10px',color:'#f3f4f6',fontSize:'12px'}} />
+                <Area type="monotone" dataKey="planned" name="Planned %" stroke="#38bdf8" strokeDasharray="4 4" strokeWidth={2} fill="url(#btPlannedFill)" />
+                <Area type="monotone" dataKey="actual" name="Actual %" stroke="#14b8a6" strokeWidth={2.5} fill="url(#btActualFill)" />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </Card>
@@ -61,8 +72,8 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
         <Card className="overflow-hidden">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-white">Tower Comparison by Risk</h3>
-              <p className="text-xs text-slate-400">Color-coded by schedule risk level</p>
+              <p className="font-mono text-[10px] uppercase tracking-widest text-teal-400">Structural Risk</p>
+              <h3 className="text-sm font-semibold text-white">Tower Completion Comparison</h3>
             </div>
             <select
               aria-label="Filter towers by risk"
@@ -79,11 +90,11 @@ export function DashboardCharts({trend,towers}:{trend:TrendPoint[];towers:TowerP
           <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={filtered} layout="vertical" margin={{left:0,right:12}}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis type="number" domain={[0,100]} stroke="#94a3b8" fontSize={12} tickFormatter={(v)=>`${v}%`} />
-                <YAxis type="category" dataKey="name" stroke="#94a3b8" fontSize={12} width={72} />
-                <Tooltip contentStyle={{background:'#0f172a',border:'1px solid #1e293b',color:'#e2e8f0'}} />
-                <Bar dataKey="progress" name="Progress %" radius={[0,6,6,0]}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" horizontal={false} />
+                <XAxis type="number" domain={[0,100]} stroke="#8b95a5" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v)=>`${v}%`} />
+                <YAxis type="category" dataKey="name" stroke="#cbd5e1" fontSize={11} width={72} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={{background:'#0e131b',border:'1px solid rgba(255,255,255,0.12)',borderRadius:'10px',color:'#f3f4f6',fontSize:'12px'}} />
+                <Bar dataKey="progress" name="Progress %" radius={[0,8,8,0]} barSize={18}>
                   {filtered.map((t)=>(
                     <Cell key={t.id} fill={barColor(t.riskLevel)} />
                   ))}

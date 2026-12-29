@@ -58,8 +58,8 @@ export function configureApp(app:INestApplication){
 
   const swaggerCfg=new DocumentBuilder()
     .setTitle('BuildTrack API (Day 30 Checkpoint #2)')
-    .setDescription('Production-hardened Construction Progress Tracker API with RBAC, tus uploads, and PII-safe logging.')
-    .setVersion('1.0.0')
+    .setDescription('Production-hardened Construction Progress Tracker with Super Admin Control Center, SSE live updates, site issues, comments, tus uploads, and PII-safe logging.')
+    .setVersion('2.0.0')
     .addBearerAuth()
     .build();
   const doc=SwaggerModule.createDocument(app,swaggerCfg);

@@ -1,6 +1,6 @@
 import {
-  Module,Injectable,Controller,Post,Get,Body,
-  UnauthorizedException,ConflictException,
+  Module,Injectable,Controller,Post,Get,Body,HttpException,HttpStatus,
+  UnauthorizedException,ConflictException,ForbiddenException,BadRequestException,
 } from '@nestjs/common';
 import {JwtService} from '@nestjs/jwt';
 import {Throttle} from '@nestjs/throttler';
@@ -54,6 +54,19 @@ export class RefreshDto {
   refreshToken!:string;
 }
 
+export class ChangePasswordDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  currentPassword!:string;
+
+  @ApiProperty({example:'NewStrongPass1!'})
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  newPassword!:string;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -80,13 +93,28 @@ export class AuthService {
     return {accessToken,refreshToken,user:this.toPublicUser(user)};
   }
 
+  getPublicConfig(){
+    return {
+      maintenanceMode:this.store.settings.maintenanceMode,
+      maintenanceMessage:this.store.settings.maintenanceMessage,
+      allowSelfRegistration:this.store.settings.allowSelfRegistration,
+      maxUploadMb:this.store.settings.maxUploadMb,
+    };
+  }
+
   async register(dto:RegisterDto){
+    if(!this.store.settings.allowSelfRegistration){
+      throw new ForbiddenException('Self-registration is currently disabled by Super Admin');
+    }
+    if(this.store.settings.maintenanceMode){
+      throw new HttpException(this.store.settings.maintenanceMessage,HttpStatus.SERVICE_UNAVAILABLE);
+    }
     const email=dto.email.trim().toLowerCase();
     if(this.store.users.some((u)=>u.email===email)){
       throw new ConflictException('Email is already registered');
     }
     const passwordHash=await bcrypt.hash(dto.password,10);
-    // Self-registration is capped at SE or PE; elevated roles require admin provisioning
+    // Self-registration is capped at SE or PE; elevated roles require SA provisioning
     const role:RoleCode=dto.role==='PE'?'PE':'SE';
     const user:UserRecord={
       id:randomUUID(),
@@ -94,9 +122,21 @@ export class AuthService {
       email,
       passwordHash,
       role,
+      active:true,
       activeRefreshJti:null,
+      lastLoginAt:new Date().toISOString(),
+      failedLogins:0,
+      lockedUntil:null,
+      createdAt:new Date().toISOString(),
     };
     this.store.users.push(user);
+    this.store.addActivity({
+      actorEmail:email,
+      action:`Registered new ${role} account`,
+      towerName:null,
+      floorNumber:null,
+      status:'REGISTERED',
+    });
     this.logger.log(`Registered user ${email} (${role})`,'AuthService');
     return this.issueTokens(user);
   }
@@ -107,10 +147,41 @@ export class AuthService {
     if(!user){
       throw new UnauthorizedException('Invalid email or password');
     }
+    if(!user.active){
+      throw new ForbiddenException('Account has been suspended by an administrator');
+    }
+    if(user.lockedUntil&&new Date(user.lockedUntil).getTime()>Date.now()){
+      throw new HttpException(
+        'Account temporarily locked due to repeated failed logins. Contact Super Admin or retry later.',
+        HttpStatus.LOCKED,
+      );
+    }
     const ok=await bcrypt.compare(dto.password,user.passwordHash);
     if(!ok){
+      user.failedLogins=(user.failedLogins||0)+1;
+      const threshold=Math.max(3,this.store.settings.lockoutThreshold||5);
+      if(user.failedLogins>=threshold){
+        user.lockedUntil=new Date(Date.now()+15*60*1000).toISOString();
+        this.store.addActivity({
+          actorEmail:email,
+          action:`Account locked after ${user.failedLogins} failed login attempts`,
+          towerName:null,
+          floorNumber:null,
+          status:'LOCKED',
+        });
+      }
       throw new UnauthorizedException('Invalid email or password');
     }
+    user.failedLogins=0;
+    user.lockedUntil=null;
+    user.lastLoginAt=new Date().toISOString();
+    this.store.addActivity({
+      actorEmail:email,
+      action:`Signed in (${user.role})`,
+      towerName:null,
+      floorNumber:null,
+      status:'LOGIN',
+    });
     this.logger.log(`Login succeeded for ${email}`,'AuthService');
     return this.issueTokens(user);
   }
@@ -129,12 +200,35 @@ export class AuthService {
     if(!user||!user.activeRefreshJti){
       throw new UnauthorizedException('Session has been revoked');
     }
+    if(!user.active){
+      user.activeRefreshJti=null;
+      throw new ForbiddenException('Account has been suspended by an administrator');
+    }
     // Reuse detection: if an old jti is replayed, revoke active session immediately
     if(user.activeRefreshJti!==payload.jti){
       user.activeRefreshJti=null;
       this.logger.warn(`Refresh token reuse detected for ${user.email}`,'AuthService');
       throw new UnauthorizedException('Refresh token reuse detected; please login again');
     }
+    return this.issueTokens(user);
+  }
+
+  async changePassword(userId:string,dto:ChangePasswordDto){
+    const user=this.store.users.find((u)=>u.id===userId);
+    if(!user) throw new UnauthorizedException('User not found');
+    const ok=await bcrypt.compare(dto.currentPassword,user.passwordHash);
+    if(!ok) throw new BadRequestException('Current password is incorrect');
+    if(dto.currentPassword===dto.newPassword){
+      throw new BadRequestException('New password must be different from current password');
+    }
+    user.passwordHash=await bcrypt.hash(dto.newPassword,10);
+    this.store.addActivity({
+      actorEmail:user.email,
+      action:'Changed own account password',
+      towerName:null,
+      floorNumber:null,
+      status:'PASSWORD_CHANGED',
+    });
     return this.issueTokens(user);
   }
 
@@ -157,9 +251,16 @@ export class AuthController {
   constructor(private readonly auth:AuthService) {}
 
   @Public()
+  @Get('public-config')
+  @ApiOperation({summary:'Public maintenance and registration flags for login screen'})
+  publicConfig(){
+    return this.auth.getPublicConfig();
+  }
+
+  @Public()
   @Throttle({default:{limit:5,ttl:60000}})
   @Post('register')
-  @ApiOperation({summary:'Register a new SE/PE account'})
+  @ApiOperation({summary:'Register a new SE/PE account (when enabled by Super Admin)'})
   register(@Body() dto:RegisterDto){
     return this.auth.register(dto);
   }
@@ -178,6 +279,13 @@ export class AuthController {
   @ApiOperation({summary:'Rotate refresh token and issue new access JWT'})
   refresh(@Body() dto:RefreshDto){
     return this.auth.refresh(dto);
+  }
+
+  @ApiBearerAuth()
+  @Post('change-password')
+  @ApiOperation({summary:'Self-service password change (rotates active session)'})
+  changePassword(@CurrentUser() user:AuthUser,@Body() dto:ChangePasswordDto){
+    return this.auth.changePassword(user.id,dto);
   }
 
   @ApiBearerAuth()
